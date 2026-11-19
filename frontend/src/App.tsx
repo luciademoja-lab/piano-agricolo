@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { withRefresh } from './data/refresh';
-import { loadErrorText, type People, type Repo } from './data/repo';
+import { loadErrorText, type People, type Profile, type Repo } from './data/repo';
 import type { Farm } from './lib/plan';
 import { todayInRome } from './lib/dates';
 import { applyTheme, currentTheme, nextTheme, type Theme } from './lib/theme';
@@ -20,6 +20,10 @@ import { PublicCatalog } from './ui/PublicCatalog';
 import { ChiSono } from './ui/ChiSono';
 import { InterestForm } from './ui/InterestForm';
 import { InterestsPage } from './ui/InterestsPage';
+import { Signup } from './ui/Signup';
+import { ClientArea } from './ui/ClientArea';
+import { LibriPage } from './ui/LibriPage';
+import type { ShopNav } from './ui/Shop';
 import { TABS, parseHash, publicPage, routeHash, type Route } from './lib/route';
 
 // the brand tools carry fonts and a font reader: loaded only when the tab is opened
@@ -33,7 +37,7 @@ export function App({ repo }: { repo: Repo }) {
     return repo.onAuthChange(check);
   }, [repo]);
 
-  // the public pages: the catalogue for everyone, the login on #/accedi
+  // the public pages: the catalogue for everyone, the login on #/accedi, the sign-up on #/registrati
   const [page, setPage] = useState(() => publicPage(location.hash));
   // every visit to the questionnaire starts it again, even from its own thank-you page
   const [visit, setVisit] = useState(0);
@@ -47,11 +51,27 @@ export function App({ repo }: { repo: Repo }) {
   if (uid === undefined) return <div className="wrap"><p className="muted">Caricamento…</p></div>;
   if (page === 'chi-sono') return <ChiSono nav={{ page, signedIn: !!uid, open }} />;
   if (page === 'interesse') return <InterestForm key={visit} repo={repo} nav={{ page, signedIn: !!uid, open }} />;
-  if (page === 'catalogo' || (!uid && page !== 'accedi')) {
+  if (page === 'catalogo' || (!uid && page !== 'accedi' && page !== 'registrati')) {
     return <PublicCatalog repo={repo} nav={{ page: 'catalogo', signedIn: !!uid, open }} />;
   }
-  if (!uid) return <Login repo={repo} onBack={() => open('#/catalogo')} />;
-  return <SignedIn key={uid} repo={repo} />;
+  if (page === 'registrati' && !uid) return <Signup repo={repo} nav={{ page, signedIn: false, open }} />;
+  if (!uid) return <Login repo={repo} onBack={() => open('#/catalogo')} onSignup={() => open('#/registrati')} />;
+  return <Gate key={uid} repo={repo} nav={{ page: 'area', signedIn: true, open }} />;
+}
+
+/** Who is signed in decides what opens: the plan for the staff, their own page for a customer. */
+function Gate({ repo, nav }: { repo: Repo; nav: ShopNav }) {
+  const [me, setMe] = useState<Profile | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    repo.loadPeople().then((p) => { if (alive) setMe(p.me); }, (e) => { if (alive) setError(loadErrorText(e)); });
+    return () => { alive = false; };
+  }, [repo]);
+  if (error) return <div className="wrap"><p className="err">{error}</p></div>;
+  if (me === undefined) return <div className="wrap"><p className="muted">Caricamento…</p></div>;
+  if (me?.role === 'cliente') return <ClientArea repo={repo} me={me} nav={nav} />;
+  return <SignedIn repo={repo} />;
 }
 
 function SignedIn({ repo: base }: { repo: Repo }) {
@@ -140,6 +160,7 @@ function SignedIn({ repo: base }: { repo: Repo }) {
         {route.tab === 'funghi' && <FunghiPage repo={repo} isAdmin={isAdmin} refreshKey={tick} />}
         {route.tab === 'richieste' && <InterestsPage repo={repo} isAdmin={isAdmin} refreshKey={tick} />}
         {route.tab === 'marchio' && <Suspense fallback={<p className="muted">Caricamento…</p>}><BrandPage repo={repo} /></Suspense>}
+        {route.tab === 'libri' && <LibriPage repo={repo} isAdmin={isAdmin} refreshKey={tick} />}
         {route.tab === 'regolamenti' && <RulesPage repo={repo} me={me} profiles={people.profiles} refreshKey={tick} />}
         {route.tab === 'impostazioni' && <SettingsPage {...props} />}
       </main>

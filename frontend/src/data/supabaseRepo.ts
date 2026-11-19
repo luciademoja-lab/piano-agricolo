@@ -7,6 +7,8 @@ import { generateExpenses, generateTasks, type Expense, type FarmTask, type Plan
 import { filePath, rulesFromRows, type ApplyResult, type EntryRow, type LogRow, type SectionRow } from '../lib/rules';
 import { loginEmail } from '../../../backend/supabase/functions/_shared/username.ts';
 import { parseDbError, RepoError, signInError, type Profile, type Repo } from './repo';
+import type { BookInfo, Customer, Recipe, RecipeData } from '../lib/books';
+import { validateSignup } from '../../../backend/supabase/functions/_shared/signup.ts';
 import type { Param, PublicVariety, Variety, VarietyRow } from '../lib/pricing';
 import type { Interest, InterestOption } from '../lib/interest';
 import type { Todo, TodoInput } from '../lib/todo';
@@ -49,8 +51,9 @@ function check<T>(res: { data: T; error: { message: string } | null }): T {
 export function createSupabaseRepo(url: string, anonKey: string): Repo {
   const sb: SupabaseClient = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
 
-  async function callAdmin(body: Record<string, unknown>) {
-    const { data, error } = await sb.functions.invoke('admin-users', { body });
+  const callAdmin = (body: Record<string, unknown>) => callFunction('admin-users', body);
+  async function callFunction(name: string, body: Record<string, unknown>) {
+    const { data, error } = await sb.functions.invoke(name, { body });
     if (!error) return data as Record<string, unknown>;
     const ctx = (error as { context?: Response }).context;
     let msg = error.message, status = 0;
@@ -75,6 +78,39 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
       if (error) throw signInError(error.message);
     },
     async signOut() { await sb.auth.signOut(); },
+    async signUp(i) {
+      const problem = validateSignup(i);
+      if (problem) throw new RepoError('invalid', problem);
+      await callFunction('signup', { name: i.name, email: i.email, password: i.password, privacy: i.privacy, updates: i.updates });
+      await this.signIn(i.email, i.password);
+    },
+    async loadAccount() {
+      const { data } = await sb.auth.getSession();
+      const u = data.session?.user;
+      if (!u) return null;
+      return { email: u.email ?? '', fullName: String((u.user_metadata as { full_name?: string } | undefined)?.full_name ?? '') };
+    },
+    async loadBooks() {
+      const rows = check(await sb.rpc('books')) as Array<{ id: string; common_name: string | null; recipes: number; unlocked: boolean }>;
+      return rows.map((r): BookInfo => ({ id: r.id, mushroom: r.common_name, recipes: Number(r.recipes), unlocked: r.unlocked }));
+    },
+    async loadBook(id) {
+      const rows = check(await sb.rpc('book', { p_id: id })) as Array<{ id: string; variety_id: string; common_name: string; position: number; tier: Recipe['tier']; data: RecipeData }>;
+      return rows.map((r): Recipe => ({
+        id: r.id, varietyId: r.variety_id, mushroom: r.common_name, position: r.position, tier: r.tier,
+        title: r.data.title, intro: r.data.intro ?? '', minutes: Number(r.data.minutes), serves: Number(r.data.serves),
+        ingredients: r.data.ingredients ?? [], steps: r.data.steps ?? [], tip: r.data.tip ?? '',
+      }));
+    },
+    async loadCustomers() {
+      const rows = check(await sb.rpc('customers_list')) as Array<{ id: string; full_name: string; email: string; created_at: string; privacy_at: string | null; updates_at: string | null; books: number }>;
+      return rows.map((r): Customer => ({ id: r.id, fullName: r.full_name, email: r.email, createdAt: Date.parse(r.created_at), privacyAt: time(r.privacy_at), updatesAt: time(r.updates_at), books: Number(r.books) }));
+    },
+    async deleteCustomer(id) { check(await sb.rpc('customer_delete', { p_id: id })); },
+    async deleteMyAccount() {
+      check(await sb.rpc('account_delete'));
+      await sb.auth.signOut({ scope: 'local' });
+    },
     onAuthChange(cb) {
       const { data } = sb.auth.onAuthStateChange(() => cb());
       return () => data.subscription.unsubscribe();

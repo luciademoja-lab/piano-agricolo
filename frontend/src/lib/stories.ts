@@ -10,6 +10,9 @@
 // produzione mondiale); naturnext.eu "Mushrooms at risk in Italy" (Hericium legato ai vecchi
 // alberi dei boschi maturi, minacciato dalla loro scomparsa); mushroommountain.com (pioppino
 // croccante, sapore di nocciola); nomi e usi in cucina dalle schede del catalogo.
+// Enoki, Black Pearl, maitake e nameko: nomi comuni e giapponesi (Wikimedia Commons, La Mycosphère
+// per «shimofuri hiratake»), nameko nella zuppa di miso e nella soba (Wikimedia Commons), il velo che
+// addensa (North Spore).
 
 export type Story = {
   /** a few words that make the mushroom feel special (shown on the photo) */
@@ -70,6 +73,30 @@ export const STORIES: Record<string, Story> = {
     hook: 'Non ha cappello né lamelle: sembra una cascata di neve.',
     story: 'In natura vive sui vecchi alberi dei boschi più antichi, e con loro sta diventando sempre più raro. Al posto del cappello ha una criniera di aculei bianchi: da qui il suo nome.',
     why: "A fette, alla piastra, in tanti lo paragonano alla polpa di granchio o d'astice.",
+  },
+  enoki: {
+    badge: "Il fungo dell'inverno",
+    hook: 'Fili dorati, croccanti, che in padella diventano una nuvola.',
+    story: "In natura spunta sui tronchi nei mesi freddi, quando gli altri funghi non ci sono più: per questo lo chiamano fungo dell'inverno. In Giappone è l'enokitake, e si coltiva in mazzi fitti di gambi lunghi e sottili.",
+    why: 'Si cucina a mazzetti interi: basta poco per portare in tavola un piatto che non si è mai visto.',
+  },
+  'black-pearl': {
+    badge: 'La perla nera',
+    hook: 'Cappello scuro, gambo candido e una polpa soda come quella del cardoncello.',
+    story: "Nasce dall'incrocio tra l'orecchione e il cardoncello, e prende il meglio dei due. In Giappone lo chiamano shimofuri hiratake.",
+    why: 'Il gambo, a rondelle spesse, si rosola come una capasanta: un piatto da ristorante con un solo ingrediente.',
+  },
+  maitake: {
+    badge: 'Il fungo danzante',
+    hook: 'Un cespo di ventagli che in forno si fanno croccanti ai bordi e teneri dentro.',
+    story: "In giapponese maitake vuol dire «fungo danzante». In natura cresce ai piedi delle querce e dei castagni, in grandi cespi che in inglese chiamano «gallina dei boschi».",
+    why: 'Arrostito intero ha un sapore pieno, di bosco: è un secondo piatto che non ha bisogno di altro.',
+  },
+  nameko: {
+    badge: "L'ambra del Giappone",
+    hook: 'Piccoli cappelli lucidi, color ambra, che rendono vellutato qualsiasi brodo.',
+    story: 'In Giappone è uno dei funghi più amati: è quello della zuppa di miso e della soba. Il velo lucido che lo ricopre in cottura lega brodi e salse in modo naturale.',
+    why: 'Dà corpo alle zuppe senza farina né amido: lo fa il fungo.',
   },
 };
 

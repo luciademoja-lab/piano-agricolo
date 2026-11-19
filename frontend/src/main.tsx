@@ -1,8 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './styles.css';
 import { App } from './App';
 import { createRepo } from './data';
-import './styles.css';
+// le pagine pubbliche dopo gli stili di base, così le loro regole vincono
+import './shop.css';
+import './shop-gourmet.css';
 
 const repo = createRepo();
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Profile, Repo, Role } from '../data/repo';
+import type { Profile, Repo, StaffRole } from '../data/repo';
 import { generatePassword } from '../../../backend/supabase/functions/_shared/username.ts';
 import { errorText } from './errors';
 import { Field, Modal } from './Modal';
@@ -11,7 +11,8 @@ export function TeamModal({ repo, me, profiles, onClose }: { repo: Repo; me: Pro
   const [view, setView] = useState<View>({ kind: 'list' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const people = Object.values(profiles).sort((a, b) => Number(b.active) - Number(a.active) || a.fullName.localeCompare(b.fullName));
+  // i clienti iscritti dal sito non sono persone del piano: stanno nella scheda Libri
+  const people = Object.values(profiles).filter((p): p is Profile & { role: StaffRole } => p.role !== 'cliente').sort((a, b) => Number(b.active) - Number(a.active) || a.fullName.localeCompare(b.fullName));
   const go = (v: View) => { setError(null); setBusy(false); setView(v); };
 
   async function run(fn: () => Promise<void>) {
@@ -85,7 +86,7 @@ function CreateLogin({ repo, onBack, onCreated }: { repo: Repo; onBack: () => vo
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState(() => generatePassword());
-  const [role, setRole] = useState<Role>('viewer');
+  const [role, setRole] = useState<StaffRole>('viewer');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -103,7 +104,7 @@ function CreateLogin({ repo, onBack, onCreated }: { repo: Repo; onBack: () => vo
     <div className="fields two">
       <Field label="Nome utente" htmlFor="nl-user"><input id="nl-user" type="text" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="es. socio" /></Field>
       <Field label="Ruolo" htmlFor="nl-role">
-        <select id="nl-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+        <select id="nl-role" value={role} onChange={(e) => setRole(e.target.value as StaffRole)}>
           <option value="viewer">Sola lettura (socio, CAA, consulente)</option><option value="admin">Admin</option>
         </select>
       </Field>

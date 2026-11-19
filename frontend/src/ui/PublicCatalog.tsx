@@ -22,19 +22,21 @@ export function PublicCatalog({ repo, nav }: { repo: Repo; nav: ShopNav }) {
     repo.loadPublicCatalog().then((v) => { if (alive) setItems(v); }, (e) => { if (alive) setError(errorText(e)); });
     return () => { alive = false; };
   }, [repo]);
-  const hero = items?.find((v) => v.photo)?.photo;
+  const hero = (items?.find((v) => v.id === 'cardoncello' && v.photo) ?? items?.find((v) => v.photo))?.photo;
+  const ready = items?.filter((v) => v.legal === 'ammesso') ?? [];
+  const soon = items?.filter((v) => v.legal !== 'ammesso') ?? [];
   const toFunghi = () => document.getElementById('funghi')?.scrollIntoView({ behavior: 'smooth' });
 
   return (
     <ShopShell nav={nav}>
       <section className="shop-hero">
         <div className="shop-hero-text">
-          <span className="shop-kicker">Funghi freschi di Cinquefrondi</span>
-          <h1>Raccolti stamattina. Nel tuo piatto stasera.</h1>
-          <p>Li coltivo io, con il rigore di un laboratorio, e li consegno il giorno stesso della raccolta. Pochi chilometri invece di mille: per i ristoranti e le famiglie della Piana.</p>
+          <span className="shop-kicker">Funghi gourmet · Cinquefrondi, Calabria</span>
+          <h1>Funghi rari, coltivati per l'alta cucina.</h1>
+          <p>Cardoncello, pioppino, shiitake, maitake, nameko: varietà pregiate che crescono in piccoli lotti, nel mio laboratorio della Piana. Raccolte all'alba, in cucina il giorno stesso.</p>
           <div className="shop-cta">
             <button className="shop-btn big" type="button" onClick={() => nav.open('#/interesse')}>Preordina senza impegno</button>
-            <button className="shop-link" type="button" onClick={toFunghi}>Scopri i funghi ↓</button>
+            <button className="shop-link" type="button" onClick={toFunghi}>Scopri la carta ↓</button>
           </div>
         </div>
         {hero && <HeroPhoto url={hero.url} page={hero.page} />}
@@ -42,14 +44,17 @@ export function PublicCatalog({ repo, nav }: { repo: Repo; nav: ShopNav }) {
 
       <section className="shop-promises" aria-label="Perché sceglierli">
         <article>
-          <h2>Dalla raccolta alla tavola in giornata</h2>
+          <span className="shop-num" aria-hidden="true">I</span>
+          <h2>Raccolti all'alba, serviti in giornata</h2>
           <p>Il fungo fresco dà il meglio nelle prime ore. Raccolgo la mattina della consegna: nessun magazzino, nessun viaggio in camion.</p>
         </article>
         <article>
-          <h2>Pochi chilometri, non mille</h2>
-          <p>Circa metà dei funghi coltivati in Italia viene dal Veneto, a oltre mille chilometri da qui. <a href={VENETO} target="_blank" rel="noreferrer">I dati</a>. I miei crescono a Cinquefrondi.</p>
+          <span className="shop-num" aria-hidden="true">II</span>
+          <h2>Varietà rare, in piccoli lotti</h2>
+          <p>Scelte per sapore e consistenza, per le cucine che cercano qualcosa di diverso dallo champignon. Circa metà dei funghi coltivati in Italia viene dal Veneto (<a href={VENETO} target="_blank" rel="noreferrer">i dati</a>): i miei crescono a pochi chilometri da te.</p>
         </article>
         <article>
+          <span className="shop-num" aria-hidden="true">III</span>
           <h2>Il rigore di un laboratorio</h2>
           <p>Sono biologa molecolare: pulizia, controllo delle contaminazioni e tracciabilità sono il cuore della mia formazione. Li porto nella coltivazione.</p>
         </article>
@@ -84,16 +89,37 @@ export function PublicCatalog({ repo, nav }: { repo: Repo; nav: ShopNav }) {
       {!items && !error && <p className="shop-muted">Caricamento del catalogo…</p>}
       {items && items.length === 0 && <p className="shop-muted">Il catalogo è in preparazione.</p>}
 
-      {items && items.length > 0 && (
+      {ready.length > 0 && (
         <section id="funghi" className="shop-section">
+          <span className="shop-kicker">La carta</span>
           <h2 className="shop-h2">I funghi che coltivo</h2>
-          <p className="shop-lead">Ognuno ha una storia, un carattere e un posto speciale in cucina. Scegli il tuo.</p>
+          <p className="shop-lead">Ognuno ha una storia, un carattere e un posto preciso in cucina. Le foto sono provvisorie: presto le sostituirò con quelle del mio raccolto.</p>
           <ul className="shop-grid" aria-label="Varietà">
-            {items.map((v) => <Card key={v.id} v={v} open={nav.open} />)}
+            {ready.map((v) => <Card key={v.id} v={v} open={nav.open} />)}
           </ul>
           <p className="shop-small">{VARIED_DIET} Le indicazioni nutrizionali seguono il Reg. (CE) 1924/2006 e il Reg. (UE) 432/2012 e sono calcolate sui valori per 100 g di fungo crudo.</p>
         </section>
       )}
+
+      {soon.length > 0 && (
+        <section id="in-arrivo" className="shop-section">
+          <span className="shop-kicker">In arrivo</span>
+          <h2 className="shop-h2">I funghi che vorrei portare</h2>
+          <p className="shop-lead">Sono funghi che si coltivano e si cucinano in mezzo mondo, ma non sono ancora nell'elenco italiano delle specie che si possono vendere fresche. Ho chiesto all'ASL: finché non ho la risposta non li vendo. Intanto dimmi se ti interessano.</p>
+          <ul className="shop-grid" aria-label="Varietà in arrivo">
+            {soon.map((v) => <Card key={v.id} v={v} open={nav.open} />)}
+          </ul>
+        </section>
+      )}
+
+      <section className="shop-section shop-signup" aria-labelledby="iscriviti">
+        <div>
+          <span className="shop-kicker">In regalo</span>
+          <h2 id="iscriviti" className="shop-h2">Il libro di ricette, quando ti iscrivi</h2>
+          <p className="shop-lead">«Un fungo, una ricetta»: una ricetta vegana per ogni fungo. E per ogni fungo che preordini, il suo libro: almeno sette ricette, da quelle pronte in un quarto d'ora a quelle della domenica.</p>
+        </div>
+        <button className="shop-btn big" type="button" onClick={() => nav.open(nav.signedIn ? '#/area' : '#/registrati')}>{nav.signedIn ? 'Vai ai tuoi libri' : 'Iscriviti e scarica il libro'}</button>
+      </section>
 
       <section className="shop-section shop-how">
         <h2 className="shop-h2">Come funziona</h2>
@@ -116,7 +142,7 @@ function HeroPhoto({ url, page }: { url: string; page: string }) {
   if (broken) return null;
   return (
     <figure className="shop-hero-photo">
-      <img src={url} alt="Funghi Pleurotus appena raccolti" onError={() => setBroken(true)} />
+      <img src={url} alt="Funghi appena raccolti" onError={() => setBroken(true)} />
       <figcaption><a href={page} target="_blank" rel="noreferrer">Foto: Wikimedia Commons</a></figcaption>
     </figure>
   );
@@ -134,14 +160,15 @@ function Card({ v, open }: { v: PublicVariety; open: (hash: string) => void }) {
   const vitamins = c ? c.nutrition.filter((t) => t.startsWith('Fonte di') && !SHOW_FIRST.includes(t)).map((t) => t.slice(9)) : [];
   const s = storyOf(v.id);
   const want = `#/interesse?fungo=${encodeURIComponent(v.id)}`;
+  const soon = v.legal !== 'ammesso';
   return (
     <li className="shop-card">
       <figure className="shop-photo">
         {s && <span className="shop-badge">{s.badge}</span>}
         {v.photo && !broken
           ? <img src={v.photo.url} alt={`${v.commonName} (${v.scientificName})`} loading="lazy" onError={() => setBroken(true)} />
-          : <div className="shop-photo-none" aria-hidden="true">{v.commonName.charAt(0)}</div>}
-        {v.photo && <figcaption><a href={v.photo.page} target="_blank" rel="noreferrer">Foto: {v.photo.credit}</a></figcaption>}
+          : <div className="shop-photo-none" aria-hidden="true"><span>{v.commonName}</span><small>Foto in arrivo</small></div>}
+        {v.photo && !broken && <figcaption><a href={v.photo.page} target="_blank" rel="noreferrer">Foto provvisoria · {v.photo.credit}</a></figcaption>}
       </figure>
       <div className="shop-body">
         <h3>{v.commonName}</h3>
@@ -166,17 +193,21 @@ function Card({ v, open }: { v: PublicVariety; open: (hash: string) => void }) {
             <p className="shop-small">Per 100 g di fungo crudo{n.approximate ? ', valori arrotondati' : ''}. VNR = valore nutritivo di riferimento giornaliero. Fonte: {n.source.url ? <a href={n.source.url} target="_blank" rel="noreferrer">{n.source.text}</a> : n.source.text}.</p>
           </details>
         )}
-        <dl className="shop-facts">
-          <div><dt>Prima raccolta</dt><dd>{days ? `${span(days.min, days.max)} giorni dall'ordine` : 'tempi da definire'}</dd></div>
-        </dl>
-        <div className={'shop-price' + (priced ? '' : ' none')}>
-          {priced ? (<>
-            <div><span>Ristoranti</span><b>{v.list.wholesale !== null ? eurKg(v.list.wholesale) : '—'}</b></div>
-            <div><span>Privati</span><b>{v.list.retail !== null ? eurKg(v.list.retail) : '—'}</b></div>
-            <small>prezzo provvisorio</small>
-          </>) : <span>Prezzo in definizione</span>}
-        </div>
-        <a className="shop-btn shop-want-btn" href={want} aria-label={`Preordina ${v.commonName}`} onClick={(e) => { e.preventDefault(); open(want); }}>Lo voglio: preordina</a>
+        {!soon && (
+          <dl className="shop-facts">
+            <div><dt>Prima raccolta</dt><dd>{days ? `${span(days.min, days.max)} giorni dall'ordine` : 'tempi da definire'}</dd></div>
+          </dl>
+        )}
+        {soon ? <div className="shop-price none soon"><span>In attesa della risposta dell'ASL</span></div> : (
+          <div className={'shop-price' + (priced ? '' : ' none')}>
+            {priced ? (<>
+              <div><span>Ristoranti</span><b>{v.list.wholesale !== null ? eurKg(v.list.wholesale) : '—'}</b></div>
+              <div><span>Privati</span><b>{v.list.retail !== null ? eurKg(v.list.retail) : '—'}</b></div>
+              <small>prezzo provvisorio</small>
+            </>) : <span>Prezzo in definizione</span>}
+          </div>
+        )}
+        <a className="shop-btn shop-want-btn" href={want} aria-label={`${soon ? 'Mi interessa' : 'Preordina'} ${v.commonName}`} onClick={(e) => { e.preventDefault(); open(want); }}>{soon ? 'Mi interessa: avvisami' : 'Lo voglio: preordina'}</a>
       </div>
     </li>
   );

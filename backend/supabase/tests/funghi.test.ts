@@ -18,10 +18,12 @@ beforeAll(() => {
 afterAll(() => db?.drop());
 
 describe('the public catalogue', () => {
-  it('shows only the varieties on the official list, to anyone, without costs or sources', () => {
+  it('shows the varieties on the official list first, then the ones still waiting for the ASL, without costs or sources', () => {
     const rows = db.rows<{ id: string; data: Record<string, unknown>; list_wholesale: number | null }>('anon', 'select * from catalog_public()');
-    expect(rows.map((r) => r.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae']);
-    expect(Object.keys(rows[0].data).sort()).toEqual(['commonName', 'firstHarvestDays', 'incubationDays', 'kitchen', 'nutrition', 'otherNames', 'photo', 'scientificName', 'shipDays']);
+    expect(rows.map((r) => r.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae', 'maitake', 'nameko',
+      'pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium', 'enoki', 'black-pearl']);
+    expect(rows.filter((r) => r.data.legal !== 'ammesso').map((r) => r.id)).toEqual(['pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium', 'enoki', 'black-pearl']);
+    expect(Object.keys(rows[0].data).sort()).toEqual(['commonName', 'firstHarvestDays', 'incubationDays', 'kitchen', 'legal', 'nutrition', 'otherNames', 'photo', 'scientificName', 'shipDays']);
     expect((rows[0].data.nutrition as { per100g: { kcal: number } }).per100g.kcal).toBe(33);
     expect(rows.find((r) => r.id === 'pleurotus-cornucopiae')!.data.nutrition).toBeNull();
     expect(Number(rows[0].list_wholesale)).toBe(3.9);
@@ -35,7 +37,7 @@ describe('the public catalogue', () => {
 
 describe('the staff view', () => {
   it('lets the admin and the read-only login read everything', () => {
-    expect(db.value(V(), 'select count(*) from varieties')).toBe(8);
+    expect(db.value(V(), 'select count(*) from varieties')).toBe(12);
     expect(db.value(V(), "select value::float from price_params where key = 'energy_eur_kwh'")).toBe(0.4343);
     expect(db.value(A(), "select source_date::text from price_params where key = 'energy_eur_kwh'")).toBe('2026-09-29');
   });
@@ -69,9 +71,10 @@ describe('changes', () => {
     db.exec(A(), "select param_set('temp_01', 9.5, 'misura in cantina', null, '2026-12-01')");
     expect(db.rows(A(), "select value::float as v, source, source_date::text as d from price_params where key = 'temp_01'")).toEqual([{ v: 9.5, source: 'misura in cantina', d: '2026-12-01' }]);
   });
-  it('saves a variety after checking it, and refuses unsellable species in the public catalogue', () => {
+  it('saves a variety after checking it, and never shows a price for a species off the official list', () => {
     const d = dataOf('hericium');
-    expect(failure(() => db.exec(A(), `select variety_save('hericium', 8, true, ${lit(d)})`))).toMatch(/non può stare nel catalogo pubblico/);
+    db.exec('super', "update varieties set list_retail = 30 where id = 'hericium'");
+    expect(db.rows('anon', "select list_retail from catalog_public() where id = 'hericium'")).toEqual([{ list_retail: null }]);
     expect(failure(() => db.exec(A(), `select variety_save('hericium', 8, false, ${lit({ ...d, yieldPct: { min: 30, max: 120 } })})`))).toMatch(/la resa non può superare il 100%/);
     expect(failure(() => db.exec(A(), `select variety_save('hericium', 8, false, ${lit({ ...d, firstHarvestDays: { min: 30, max: 10 } })})`))).toMatch(/intervallo non valido/);
     expect(failure(() => db.exec(A(), `select variety_save('Hericium!', 8, false, ${lit(d)})`))).toMatch(/codice non valido/);

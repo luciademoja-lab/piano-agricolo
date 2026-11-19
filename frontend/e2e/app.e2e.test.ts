@@ -63,15 +63,17 @@ async function openAdd(crop: string) {
 
 describe('the public catalogue', () => {
   it('is the homepage, without signing in, as a provisional list and never a shop', async () => {
-    await page.getByRole('heading', { name: 'Raccolti stamattina. Nel tuo piatto stasera.', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: "Funghi rari, coltivati per l'alta cucina.", level: 1 }).waitFor();
     await page.getByText('Listino provvisorio').waitFor();
     await page.getByText('preordini e manifestazioni di interesse').waitFor();
-    const names = await page.locator('.shop-card h3').allInnerTexts();
-    expect(names).toEqual(['Pleurotus (orecchione, gelone)', 'Cardoncello', 'Pioppino', 'Shiitake', 'Gialletto']);
+    const names = await page.locator('.shop-section:not(#in-arrivo) .shop-card h3').allInnerTexts();
+    expect(names).toEqual(["Pleurotus (orecchione, gelone)", "Cardoncello", "Pioppino", "Shiitake", "Gialletto", "Maitake", "Nameko"]);
+    // the species the law does not list yet are shown apart, as coming soon, without a price
+    const soon = page.locator('#in-arrivo .shop-card');
+    expect(await soon.locator('h3').allInnerTexts()).toEqual(["Pleurotus rosa", "Pleurotus giallo", "Criniera di leone", "Enoki dorato", "Black Pearl"]);
+    expect(await soon.getByText(/€/).count()).toBe(0);
     expect(await page.getByText(/acquista/i).count()).toBe(0);
-    expect(await page.getByText(/Criniera di leone/).count()).toBe(0);
-    await page.locator('.shop-card', { hasText: 'Cardoncello' }).getByText("17–25 giorni dall'ordine").waitFor();
-    expect(await page.getByText('Prezzo in definizione').count()).toBe(4);
+    await page.locator('.shop-card', { hasText: 'Cardoncello' }).first().getByText("17–25 giorni dall'ordine").waitFor();
     const oyster = page.locator('.shop-card', { hasText: 'Pleurotus (orecchione, gelone)' });
     await oyster.getByText('€ 3,90/kg').waitFor();
     await oyster.getByText('€ 5,60/kg').waitFor();
@@ -138,7 +140,7 @@ describe('signing in', () => {
     await page.getByLabel('Nome utente').fill('lucia');
     await page.getByLabel('Password').fill('sbagliata-123');
     await page.getByRole('button', { name: 'Entra' }).click();
-    await page.getByText('Nome utente o password sbagliati.').waitFor();
+    await page.getByText('Email (o nome utente) o password sbagliati.').waitFor();
   });
 });
 
@@ -230,7 +232,7 @@ describe('Funghi (staff)', () => {
   it('lists every variety with its cost, flags the unsellable ones and keeps a source on each parameter', async () => {
     await signIn();
     await tab('Funghi').click();
-    expect(await page.locator('.funghi-table tbody tr').count()).toBe(8);
+    expect(await page.locator('.funghi-table tbody tr').count()).toBe(12);
     await page.locator('tr[data-variety="hericium"]').getByText("Non nell'elenco vendibili").waitFor();
     await page.locator('tr[data-variety="hericium"]').getByText(/Mancano: peso della balla/).waitFor();
     await page.locator('li[data-param="energy_eur_kwh"]').getByText(/ARERA/).waitFor();
@@ -247,20 +249,24 @@ describe('Funghi (staff)', () => {
     await p.getByText('Prova').waitFor();
     expect(await page.locator('tr[data-variety="cardoncello"] td.mono b').first().innerText()).not.toBe(before);
   });
-  it('refuses to put an unsellable species in the public catalogue', async () => {
+  it('lets the admin take a species off the site', async () => {
     await signIn();
     await tab('Funghi').click();
     await page.locator('tr[data-variety="hericium"]').getByRole('button', { name: 'Dettagli' }).click();
     await page.getByText('Nome, cucina e vendita').click();
-    await page.getByLabel('Nel catalogo pubblico').check();
+    await page.getByLabel('Nel catalogo pubblico').uncheck();
     await page.getByRole('button', { name: 'Salva' }).click();
-    await page.getByRole('alert').getByText(/non può stare nel catalogo pubblico/).waitFor();
+    await page.locator('tr[data-variety="hericium"]').getByText('Nascosta').waitFor();
+    await page.getByRole('button', { name: 'Esci' }).click();
+    await page.getByRole('button', { name: '← Torna al catalogo' }).click();
+    await page.locator('#in-arrivo .shop-card').first().waitFor();
+    expect(await page.locator('.shop-card', { hasText: 'Criniera di leone' }).count()).toBe(0);
   });
 });
 
 describe('the questionnaire', () => {
   it('goes from a mushroom card to the admin, with both consents', async () => {
-    const cardoncello = page.locator('.shop-card', { hasText: 'Cardoncello' });
+    const cardoncello = page.locator('.shop-card', { has: page.getByRole('heading', { name: 'Cardoncello', exact: true }) });
     await cardoncello.getByText('Il re dei pleurotus', { exact: true }).waitFor();
     await cardoncello.getByText('Perché sceglierlo.').waitFor();
     await cardoncello.getByRole('link', { name: 'Preordina Cardoncello' }).click();
@@ -439,5 +445,50 @@ describe('read-only login', () => {
     await tab('Richieste').click();
     await page.getByText(/le vede solo l'admin/).waitFor();
     expect(await page.locator('.req-card').count()).toBe(0);
+  });
+});
+
+describe('customers and recipe books', () => {
+  async function signUp() {
+    await page.goto(base + '#/registrati');
+    await page.getByRole('heading', { name: 'In regalo, il libro di ricette', level: 1 }).waitFor();
+    await page.getByLabel('Nome e cognome').fill('Mara Verdi');
+    await page.getByLabel('Email', { exact: true }).fill('mara@example.it');
+    await page.getByLabel('Scegli una password').fill('funghi2026buoni');
+  }
+  it('asks for the privacy notice, then opens the customer page with the welcome book', async () => {
+    await signUp();
+    await page.getByRole('button', { name: 'Iscrivimi' }).click();
+    await page.getByRole('alert').getByText(/informativa sulla privacy/).waitFor();
+    await page.getByLabel(/Ho letto l'informativa/).check();
+    await page.getByRole('button', { name: 'Iscrivimi' }).click();
+    await page.getByRole('heading', { name: 'Ciao Mara, ecco i tuoi libri', level: 1 }).waitFor();
+    // nothing of the plan for a customer
+    expect(await page.getByRole('navigation', { name: 'Sezioni' }).count()).toBe(0);
+    // the welcome book can be read and downloaded; the book of a mushroom waits for a preorder
+    await page.getByRole('button', { name: 'Leggi qui: Un fungo, una ricetta' }).click();
+    await page.locator('.recipe summary').first().waitFor();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Scarica il PDF: Un fungo, una ricetta' }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe('ricette-generale.pdf');
+    const locked = page.locator('.book.locked', { hasText: 'Pioppino' });
+    await locked.getByText('Si sblocca con il preordine').waitFor();
+    expect(await locked.getByRole('button', { name: /Scarica il PDF/ }).count()).toBe(0);
+    await locked.getByRole('button', { name: 'Preordina Pioppino' }).click();
+    await page.getByRole('heading', { name: 'Dimmi cosa ti serve', level: 1 }).waitFor();
+  });
+  it('shows the staff every book open, and the admin who signed up', async () => {
+    await signUp();
+    await page.getByLabel(/Ho letto l'informativa/).check();
+    await page.getByRole('button', { name: 'Iscrivimi' }).click();
+    await page.getByRole('heading', { name: 'Ciao Mara, ecco i tuoi libri', level: 1 }).waitFor();
+    await page.getByRole('button', { name: 'Esci', exact: true }).click();
+    await signIn();
+    await tab('Libri').click();
+    await page.getByRole('heading', { name: 'Libri di ricette' }).waitFor();
+    expect(await page.locator('.book.locked').count()).toBe(0);
+    await page.locator('table', { hasText: 'Mara Verdi' }).getByText('mara@example.it').waitFor();
   });
 });

@@ -11,10 +11,13 @@ import { SEED_LIST, SEED_PARAMS, SEED_VARIETIES, toPublic, validateParam, valida
 import { normalizeUsername, validatePassword, validateUsername } from '../../../backend/supabase/functions/_shared/username.ts';
 import { STATUSES, validateInterest, type Interest, type InterestOption } from '../lib/interest';
 import { TODO_STATUSES, checkTodo, type Todo } from '../lib/todo';
-import { RepoError, type NewLogin, type Profile, type Repo, type Role } from './repo';
+import { RepoError, type NewLogin, type Profile, type Repo, type StaffRole } from './repo';
+import { GENERAL, type BookInfo, type Customer, type Recipe } from '../lib/books';
+import { MAX_SIGNUPS_PER_HOUR, normalizeEmail, validateSignup } from '../../../backend/supabase/functions/_shared/signup.ts';
+import { DEMO_RECIPES, type SeedRecipe } from './demoRecipes';
 import { createMemoryRules } from './memoryRules';
 
-export type SeedUser = { username: string; fullName: string; role: Role; password: string };
+export type SeedUser = { username: string; fullName: string; role: StaffRole; password: string };
 export type Seed = {
   users: SeedUser[];
   now?: () => number;
@@ -22,6 +25,7 @@ export type Seed = {
   settings?: Partial<Settings>;
   /** demo Regolamenti, as the changes an admin would apply */
   rules?: RuleChange[];
+  recipes?: SeedRecipe[];
 };
 
 let counter = 0;
@@ -56,6 +60,9 @@ export function createMemoryRepo(seed: Seed): Repo {
     { id: 'todo-demo-3', title: 'Questionario online sul sito', status: 'fatto', who: null, due: null, waitingSince: null, note: null, link: null, doneAt: now(), createdAt: now() },
   ];
   const DAY = 86_400_000;
+  const recipes: SeedRecipe[] = structuredClone(seed.recipes || DEMO_RECIPES);
+  /** customers: their email (what they sign in with) and consents, by profile id */
+  const customers = new Map<string, { email: string; createdAt: number; privacyAt: number | null; updatesAt: number | null }>();
 
   for (const u of seed.users) {
     const id = newId('u');
@@ -64,7 +71,17 @@ export function createMemoryRepo(seed: Seed): Repo {
   }
   if (seed.rules) rules.apply(seed.rules, null, 'editor');
 
-  const byUsername = (u: string) => [...profiles.values()].find((p) => p.username === normalizeUsername(u));
+  const byUsername = (u: string) => {
+    const key = normalizeUsername(u);
+    if (key.includes('@')) { const c = [...customers].find(([, v]) => v.email === key); return c ? profiles.get(c[0]) : undefined; }
+    return [...profiles.values()].find((p) => p.username === key && p.role !== 'cliente');
+  };
+  const isStaff = (p: Profile) => p.role === 'admin' || p.role === 'viewer';
+  /** like _my_varieties() in the database: the mushrooms preordered with the email of who is signed in */
+  const myVarieties = (id: string) => { const email = customers.get(id)?.email; return new Set(interests.filter((r) => r.email === email).flatMap((r) => r.items.map((it) => it.varietyId)).filter((v): v is string => !!v)); };
+  const nameOf = (varietyId: string) => varieties.find((r) => r.variety.id === varietyId)?.variety.commonName ?? varietyId;
+  const posOf = (varietyId: string) => varieties.find((r) => r.variety.id === varietyId)?.position ?? 999;
+  const toRecipe = (r: SeedRecipe): Recipe => ({ id: r.id, varietyId: r.varietyId, mushroom: nameOf(r.varietyId), position: r.position, tier: r.tier, title: r.title, intro: r.intro, minutes: r.minutes, serves: r.serves, ingredients: [...r.ingredients], steps: [...r.steps], tip: r.tip });
   const changed = () => listeners.forEach((f) => f());
   const current = (): Profile => {
     if (!me) return fail('not_signed_in', 'Entra di nuovo.');
@@ -75,8 +92,8 @@ export function createMemoryRepo(seed: Seed): Repo {
   const admin = (msg = 'Hai accesso in sola lettura.') => { const p = current(); if (p.role !== 'admin') fail('forbidden', msg); return p; };
   const staff = () => { const p = current(); if (p.role !== 'admin' && p.role !== 'viewer') fail('forbidden', 'Non hai accesso a questa parte.'); return p; };
   const options = (): InterestOption[] => [...varieties]
-    .filter((r) => (r.variety.public && r.variety.legal === 'ammesso') || r.variety.legal === 'non_in_elenco')
-    .map((r) => ({ r, sellable: r.variety.public && r.variety.legal === 'ammesso' }))
+    .filter((r) => r.variety.public)
+    .map((r) => ({ r, sellable: r.variety.legal === 'ammesso' }))
     .sort((a, b) => Number(b.sellable) - Number(a.sellable) || a.r.position - b.r.position || (a.r.variety.id < b.r.variety.id ? -1 : 1))
     .map(({ r, sellable }) => ({ id: r.variety.id, commonName: r.variety.commonName, scientificName: r.variety.scientificName, sellable }));
   /** like the database policy: only an active admin sees the requests */
@@ -89,11 +106,66 @@ export function createMemoryRepo(seed: Seed): Repo {
     async session() { return me; },
     async signIn(username, password) {
       const p = byUsername(username);
-      if (!p || !p.active || passwords.get(p.id) !== password) fail('bad_login', 'Nome utente o password sbagliati.');
+      if (!p || !p.active || passwords.get(p.id) !== password) fail('bad_login', 'Email (o nome utente) o password sbagliati.');
       me = p!.id;
       authListeners.forEach((f) => f());
     },
     async signOut() { me = null; authListeners.forEach((f) => f()); },
+    async signUp(i) {
+      const problem = validateSignup(i);
+      if (problem) fail('invalid', problem);
+      const email = normalizeEmail(i.email);
+      if ([...customers.values()].some((c) => c.email === email)) fail('conflict', 'Con questa email sei già iscritta o iscritto: entra con la tua password.');
+      if ([...customers.values()].filter((c) => c.createdAt > now() - 3_600_000).length >= MAX_SIGNUPS_PER_HOUR) fail('invalid', "In questo momento arrivano troppe iscrizioni: riprova tra un'ora.");
+      const id = newId('c');
+      profiles.set(id, { id, username: `c-${id}`, fullName: i.name.trim(), role: 'cliente', active: true });
+      passwords.set(id, i.password);
+      customers.set(id, { email, createdAt: now(), privacyAt: now(), updatesAt: i.updates ? now() : null });
+      me = id;
+      authListeners.forEach((f) => f());
+    },
+    async loadAccount() {
+      if (!me) return null;
+      const p = profiles.get(me)!;
+      return { email: customers.get(me)?.email ?? `${p.username}@login.piano-agricolo.app`, fullName: p.fullName };
+    },
+    async loadBooks() {
+      const p = current();
+      const mine = myVarieties(p.id);
+      const general = recipes.filter((r) => r.inGeneral).length;
+      const ids = [...new Set(recipes.map((r) => r.varietyId))].sort((a, b) => posOf(a) - posOf(b));
+      return [
+        ...(general ? [{ id: GENERAL, mushroom: null, recipes: general, unlocked: true }] : []),
+        ...ids.map((id): BookInfo => ({ id, mushroom: nameOf(id), recipes: recipes.filter((r) => r.varietyId === id).length, unlocked: isStaff(p) || mine.has(id) })),
+      ];
+    },
+    async loadBook(id) {
+      const p = current();
+      if (id === GENERAL) return recipes.filter((r) => r.inGeneral).sort((a, b) => posOf(a.varietyId) - posOf(b.varietyId) || a.position - b.position).map(toRecipe);
+      if (!recipes.some((r) => r.varietyId === id)) fail('not_found', 'Questo libro non esiste.');
+      if (!isStaff(p) && !myVarieties(p.id).has(id)) fail('forbidden', 'Questo libro si sblocca preordinando il fungo, con la stessa email con cui ti sei iscritta o iscritto.');
+      return recipes.filter((r) => r.varietyId === id).sort((a, b) => a.position - b.position).map(toRecipe);
+    },
+    async loadCustomers() {
+      admin();
+      return [...customers].map(([id, c]): Customer => ({
+        id, fullName: profiles.get(id)!.fullName, email: c.email, createdAt: c.createdAt, privacyAt: c.privacyAt, updatesAt: c.updatesAt,
+        books: [...myVarieties(id)].filter((v) => recipes.some((r) => r.varietyId === v)).length,
+      })).sort((a, b) => b.createdAt - a.createdAt);
+    },
+    async deleteCustomer(id) {
+      admin();
+      if (!customers.has(id)) fail('not_found', 'Questo iscritto non esiste più.');
+      customers.delete(id); profiles.delete(id); passwords.delete(id);
+      changed();
+    },
+    async deleteMyAccount() {
+      const p = current();
+      if (p.role !== 'cliente') fail('forbidden', "I login dello staff li gestisce l'admin.");
+      customers.delete(p.id); profiles.delete(p.id); passwords.delete(p.id);
+      me = null;
+      authListeners.forEach((f) => f());
+    },
     onAuthChange(cb) { authListeners.add(cb); return () => authListeners.delete(cb); },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },
 
@@ -199,8 +271,8 @@ export function createMemoryRepo(seed: Seed): Repo {
     },
 
     async loadPublicCatalog() {
-      return varieties.filter((r) => r.variety.public && r.variety.legal === 'ammesso')
-        .sort((a, b) => a.position - b.position || (a.variety.id < b.variety.id ? -1 : 1))
+      return varieties.filter((r) => r.variety.public)
+        .sort((a, b) => Number(b.variety.legal === 'ammesso') - Number(a.variety.legal === 'ammesso') || a.position - b.position || (a.variety.id < b.variety.id ? -1 : 1))
         .map((r) => structuredClone(toPublic(r)));
     },
     async loadMushrooms() {

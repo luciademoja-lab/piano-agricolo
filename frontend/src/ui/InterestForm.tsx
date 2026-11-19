@@ -44,6 +44,13 @@ export function InterestForm({ repo, nav }: { repo: Repo; nav: ShopNav }) {
   const [sent, setSent] = useState<null | { name: string; email: string; updates: boolean }>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
+  // chi è già iscritto ritrova la sua email: è quella che sblocca i libri di ricette
+  useEffect(() => {
+    if (!nav.signedIn) return;
+    let alive = true;
+    repo.loadAccount().then((a) => { if (alive && a && !a.email.endsWith('@login.piano-agricolo.app')) setF((x) => ({ ...x, email: x.email || a.email, name: x.name || a.fullName })); }, () => {});
+    return () => { alive = false; };
+  }, [repo, nav.signedIn]);
 
   useEffect(() => {
     let alive = true;
@@ -310,15 +317,15 @@ function Text({ id, label, value, onChange, type = 'text', auto }: { id: string;
 }
 
 /** L'informativa (art. 13 GDPR), in parole semplici. */
-export function Privacy() {
+export function Privacy({ account = false }: { account?: boolean }) {
   const mail = BRAND.email;
   return (
     <div className="iq-privacy-text">
       <p><b>Chi tratta i tuoi dati.</b> {BRAND.name}, Cinquefrondi (RC){mail ? <>, <a href={`mailto:${mail}`}>{mail}</a></> : null}.</p>
-      <p><b>Quali dati.</b> Nome, nome del locale, comune, email, telefono se lo lasci, i funghi e le quantità che mi indichi, le note.</p>
+      <p><b>Quali dati.</b> {account ? 'Con l\'iscrizione: nome, email e una password, che viene conservata cifrata e che nemmeno io posso leggere. Con un preordine: ' : ''}{account ? 'nome' : 'Nome'}, nome del locale, comune, email, telefono se lo lasci, i funghi e le quantità che mi indichi, le note.</p>
       <p><b>Perché.</b> Per risponderti, capire quanti funghi coltivare e organizzare le consegne: lo fai tu chiedendomelo (art. 6.1.b del GDPR). Le email di aggiornamento solo se metti la seconda spunta (il tuo consenso, art. 6.1.a): puoi ritirarlo quando vuoi, senza conseguenze.</p>
       <p><b>Chi li vede.</b> Solo io. Il sito e il database stanno su servizi tecnici (Vercel per il sito, Supabase per il database, con i dati a Parigi, nell'Unione Europea) che li conservano per conto mio. Non li cedo e non li vendo a nessuno.</p>
-      <p><b>Per quanto.</b> Finché servono per la tua richiesta e le consegne, e non oltre 24 mesi dal nostro ultimo contatto. Poi li cancello.</p>
+      <p><b>Per quanto.</b> Finché servono per la tua richiesta e le consegne, e non oltre 24 mesi dal nostro ultimo contatto. Poi li cancello.{account ? ' La tua iscrizione la cancelli tu quando vuoi, dalla tua pagina.' : ''}</p>
       <p><b>I tuoi diritti.</b> Puoi chiedermi di vedere, correggere o cancellare i tuoi dati, ritirare il consenso o opporti{mail ? <>, scrivendo a <a href={`mailto:${mail}`}>{mail}</a></> : ', rispondendo a una mia email'}. Puoi anche fare reclamo al <a href="https://www.garanteprivacy.it" target="_blank" rel="noreferrer">Garante per la protezione dei dati personali</a>.</p>
     </div>
   );

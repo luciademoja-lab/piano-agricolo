@@ -26,9 +26,9 @@ afterAll(() => db?.drop());
 describe('the choices', () => {
   it('lists the catalogue first, then the species that still need the ASL', () => {
     const rows = db.rows<{ id: string; sellable: boolean }>('anon', 'select id, sellable from interest_options()');
-    expect(rows.filter((r) => r.sellable).map((r) => r.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae']);
-    expect(rows.filter((r) => !r.sellable).map((r) => r.id)).toEqual(['pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium']);
-    expect(rows.findIndex((r) => !r.sellable)).toBe(5);
+    expect(rows.filter((r) => r.sellable).map((r) => r.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae', 'maitake', 'nameko']);
+    expect(rows.filter((r) => !r.sellable).map((r) => r.id)).toEqual(['pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium', 'enoki', 'black-pearl']);
+    expect(rows.findIndex((r) => !r.sellable)).toBe(7);
   });
 });
 

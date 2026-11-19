@@ -76,8 +76,8 @@ export type Params = Record<string, Param>;
 export type ListPrice = { wholesale: number | null; retail: number | null; updatedAt: number | null };
 export type VarietyRow = { variety: Variety; position: number; list: ListPrice };
 
-/** Quello che vede chi non è entrato: niente costi, fornitori, margini o fonti. */
-export type PublicVariety = Pick<Variety, 'id' | 'commonName' | 'scientificName' | 'otherNames' | 'kitchen' | 'photo' | 'shipDays' | 'incubationDays' | 'firstHarvestDays' | 'nutrition'> & { list: ListPrice };
+/** Quello che vede chi non è entrato: niente costi, fornitori, margini o fonti. Una specie fuori elenco si vede come "in arrivo", senza prezzo. */
+export type PublicVariety = Pick<Variety, 'id' | 'commonName' | 'scientificName' | 'otherNames' | 'kitchen' | 'photo' | 'legal' | 'shipDays' | 'incubationDays' | 'firstHarvestDays' | 'nutrition'> & { list: ListPrice };
 
 type SeedParam = Omit<Param, 'position'>;
 type SeedVariety = Variety & { list?: { wholesale: number | null; retail: number | null } };
@@ -244,7 +244,6 @@ export function validateVariety(v: Variety): string[] {
   if (!/^[a-z0-9][a-z0-9-]{0,49}$/.test(v.id)) e.push('Codice non valido: solo lettere minuscole, numeri e trattini.');
   if (!v.commonName.trim()) e.push('Indica il nome comune.');
   if (!v.scientificName.trim()) e.push('Indica il nome scientifico.');
-  if (v.public && v.legal !== 'ammesso') e.push('Una specie che non è nell\'elenco di quelle vendibili non può stare nel catalogo pubblico.');
   const ranges: Array<[string, Range | null]> = [
     ['giorni di spedizione', v.shipDays], ['giorni di incubazione', v.incubationDays], ['giorni alla prima raccolta', v.firstHarvestDays],
     ['giorni di produzione', v.fruitingDays], ['resa', v.yieldPct], ['temperatura di incubazione', v.incubation.t],
@@ -281,7 +280,8 @@ export function validateParam(key: string, value: number, source: string): strin
 export function toPublic(r: VarietyRow): PublicVariety {
   const v = r.variety;
   return {
-    id: v.id, commonName: v.commonName, scientificName: v.scientificName, otherNames: v.otherNames, kitchen: v.kitchen, photo: v.photo,
-    shipDays: v.shipDays, incubationDays: v.incubationDays, firstHarvestDays: v.firstHarvestDays, nutrition: v.nutrition ?? null, list: { ...r.list },
+    id: v.id, commonName: v.commonName, scientificName: v.scientificName, otherNames: v.otherNames, kitchen: v.kitchen, photo: v.photo, legal: v.legal,
+    shipDays: v.shipDays, incubationDays: v.incubationDays, firstHarvestDays: v.firstHarvestDays, nutrition: v.nutrition ?? null,
+    list: v.legal === 'ammesso' ? { ...r.list } : { wholesale: null, retail: null, updatedAt: r.list.updatedAt },
   };
 }

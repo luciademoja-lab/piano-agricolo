@@ -13,12 +13,14 @@ describe('the seed data', () => {
     for (const v of SEED_VARIETIES) expect(validateVariety(v), v.id).toEqual([]);
     for (const p of SEED_PARAMS) expect(validateParam(p.key, p.value, p.source), p.key).toEqual([]);
   });
-  it('puts only species on the official list in the public catalogue', () => {
-    expect(SEED_VARIETIES.filter((v) => v.public).map((v) => v.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae']);
-    expect(SEED_VARIETIES.filter((v) => !v.public).every((v) => v.legal === 'non_in_elenco')).toBe(true);
+  it('shows every variety on the site, and says which ones are on the official list', () => {
+    expect(SEED_VARIETIES.every((v) => v.public)).toBe(true);
+    expect(SEED_VARIETIES.filter((v) => v.legal === 'ammesso').map((v) => v.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae', 'maitake', 'nameko']);
+    expect(SEED_VARIETIES.filter((v) => v.legal === 'non_in_elenco').map((v) => v.id)).toEqual(['pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium', 'enoki', 'black-pearl']);
+    for (const v of SEED_VARIETIES) expect(v.legalNote.trim(), v.id).toBeTruthy();
   });
-  it('can price every public variety, and names a source for each number used', () => {
-    for (const v of SEED_VARIETIES.filter((x) => x.public)) {
+  it('can price the first five varieties, and names a source for each number used', () => {
+    for (const v of SEED_VARIETIES.slice(0, 5)) {
       expect(priceVariety(v, P).ok, v.id).toBe(true);
       for (const k of ['legal', 'supply', 'yieldPct', 'firstHarvestDays', 'fruiting', 'marketWholesale']) expect(v.sources[k]?.text, `${v.id}.${k}`).toBeTruthy();
     }
@@ -131,10 +133,12 @@ describe('the verdict against the market', () => {
 });
 
 describe('checks', () => {
-  it('refuses a species off the official list in the public catalogue', () => {
+  it('shows a species off the official list as coming soon, without a price', () => {
     const v = V('hericium');
-    v.public = true;
-    expect(validateVariety(v)).toContain("Una specie che non è nell'elenco di quelle vendibili non può stare nel catalogo pubblico.");
+    expect(validateVariety(v)).toEqual([]);
+    const pub = toPublic({ variety: v, position: 8, list: { wholesale: 9, retail: 14, updatedAt: 1 } });
+    expect(pub.legal).toBe('non_in_elenco');
+    expect(pub.list).toEqual({ wholesale: null, retail: null, updatedAt: 1 });
   });
   it('refuses ranges upside down and yields over 100%', () => {
     const v = V('pioppino');
@@ -150,7 +154,7 @@ describe('checks', () => {
   });
   it('keeps costs, suppliers and sources out of the public view', () => {
     const pub = toPublic({ variety: V('cardoncello'), position: 1, list: { wholesale: 9, retail: 14, updatedAt: 1 } });
-    expect(Object.keys(pub).sort()).toEqual(['commonName', 'firstHarvestDays', 'id', 'incubationDays', 'kitchen', 'list', 'nutrition', 'otherNames', 'photo', 'scientificName', 'shipDays']);
+    expect(Object.keys(pub).sort()).toEqual(['commonName', 'firstHarvestDays', 'id', 'incubationDays', 'kitchen', 'legal', 'list', 'nutrition', 'otherNames', 'photo', 'scientificName', 'shipDays']);
   });
 });
 

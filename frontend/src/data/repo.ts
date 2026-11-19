@@ -7,11 +7,16 @@ import type { ApplyResult, RuleChange, Rules } from '../lib/rules';
 import type { Param, PublicVariety, Variety, VarietyRow } from '../lib/pricing';
 import type { Interest, InterestInput, InterestOption, InterestStatus } from '../lib/interest';
 import type { Todo, TodoInput, TodoStatus } from '../lib/todo';
+import type { Account, BookInfo, Customer, Recipe } from '../lib/books';
+import type { SignupInput } from '../../../backend/supabase/functions/_shared/signup.ts';
 
-export type Role = 'admin' | 'viewer';
+/** who works on the plan */
+export type StaffRole = 'admin' | 'viewer';
+/** cliente: someone who signed up on the site; sees only their own page */
+export type Role = StaffRole | 'cliente';
 export type Profile = { id: string; username: string; fullName: string; role: Role; active: boolean };
 export type People = { me: Profile | null; profiles: Record<string, Profile> };
-export type NewLogin = { username: string; fullName: string; password: string; role: Role };
+export type NewLogin = { username: string; fullName: string; password: string; role: StaffRole };
 export type Mushrooms = { varieties: VarietyRow[]; params: Param[] };
 export type NewManualExpense = { title: string; date: DateStr; amountMin: number; amountMax: number; kind: ExpenseKind; plantingId: string | null };
 
@@ -19,7 +24,12 @@ export interface Repo {
   readonly mode: 'live' | 'demo';
   /** Signed-in user id, or null. */
   session(): Promise<string | null>;
+  /** staff sign in with their username, customers with their email */
   signIn(username: string, password: string): Promise<void>;
+  /** Anyone: signs up as a customer and signs in. */
+  signUp(i: SignupInput): Promise<void>;
+  /** who is signed in: the email is what unlocks the books */
+  loadAccount(): Promise<Account | null>;
   signOut(): Promise<void>;
   onAuthChange(cb: () => void): () => void;
   /** Calls back whenever someone changes the data. */
@@ -44,7 +54,7 @@ export interface Repo {
 
   createLogin(l: NewLogin): Promise<{ id: string; username: string }>;
   resetPassword(userId: string, password: string): Promise<void>;
-  updateProfile(id: string, fullName: string, role: Role, active: boolean): Promise<void>;
+  updateProfile(id: string, fullName: string, role: StaffRole, active: boolean): Promise<void>;
 
   /** Catalogo funghi: anyone, without signing in. Only public varieties, only public fields, published list prices. */
   loadPublicCatalog(): Promise<PublicVariety[]>;
@@ -78,7 +88,18 @@ export interface Repo {
   setTodoStatus(id: string, status: TodoStatus): Promise<void>;
   deleteTodo(id: string): Promise<void>;
 
-  /** Regolamenti: everyone signed in reads them, viewers included */
+  /** Signed in: the recipe books; a customer gets the general one, and the one of each mushroom preordered with the same email */
+  loadBooks(): Promise<BookInfo[]>;
+  /** the recipes of a book, if it is unlocked for who asks */
+  loadBook(id: string): Promise<Recipe[]>;
+  /** admin: who signed up on the site */
+  loadCustomers(): Promise<Customer[]>;
+  /** admin: deletes a customer's account */
+  deleteCustomer(id: string): Promise<void>;
+  /** customer: deletes their own account, and signs out */
+  deleteMyAccount(): Promise<void>;
+
+  /** Regolamenti: the staff reads them, viewers included */
   loadRules(): Promise<Rules>;
   /** admin: applies the changes all or nothing (the editor and "Aggiorna con Claude" both use it) */
   applyRuleChanges(changes: RuleChange[], via: 'editor' | 'claude'): Promise<ApplyResult>;
@@ -114,7 +135,7 @@ const CODES: Record<string, ErrorCode> = {
 /** Turns a Supabase Auth sign-in error into something the person can act on. */
 export function signInError(message: string): RepoError {
   const m = (message || '').trim();
-  if (/invalid login credentials/i.test(m)) return new RepoError('bad_login', 'Nome utente o password sbagliati.');
+  if (/invalid login credentials/i.test(m)) return new RepoError('bad_login', 'Email (o nome utente) o password sbagliati.');
   if (/email not confirmed/i.test(m)) return new RepoError('bad_login', 'Questo login non è ancora confermato. In Supabase conferma l’utente (o ricrealo con "Auto Confirm User").');
   if (/api key/i.test(m)) return new RepoError('network', `Accesso non riuscito: ${m}. Controlla VITE_SUPABASE_ANON_KEY.`);
   if (/fetch|network/i.test(m)) return new RepoError('network', `Accesso non riuscito: ${m}. Controlla VITE_SUPABASE_URL e la connessione.`);

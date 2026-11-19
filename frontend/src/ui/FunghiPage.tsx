@@ -42,7 +42,7 @@ export function FunghiPage({ repo, isAdmin, refreshKey }: { repo: Repo; isAdmin:
           Prezzo minimo = costo × (1 + margine): {num(params.margin_wholesale_pct.value, 0)}% ai ristoranti, {num(params.margin_retail_pct.value, 0)}% ai privati.
           "Non conveniente" vuol dire che il tuo minimo ai ristoranti supera il prezzo all'ingrosso più alto trovato.
         </p>
-        <p className="note">Il catalogo pubblico mostra solo il listino che pubblichi tu, mai i costi. Una specie fuori dall'elenco di quelle vendibili non può andare nel catalogo.</p>
+        <p className="note">Il catalogo pubblico mostra solo il listino che pubblichi tu, mai i costi. Una specie fuori dall'elenco di quelle vendibili compare tra i funghi «in arrivo», senza prezzo: per toglierla dal sito, nascondila.</p>
       </section>
 
       <section className="panel">

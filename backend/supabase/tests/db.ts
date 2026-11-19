@@ -82,6 +82,14 @@ export class TestDb {
   }
 }
 
+/** Creates a customer the way the signup function does: an Auth user with a real email and the consents in the metadata. */
+export function createCustomer(db: TestDb, email: string, fullName: string, updates = false): string {
+  const id = randomUUID();
+  db.exec('super', `insert into auth.users (id, email, raw_user_meta_data) values (
+    '${id}', '${email}', '${JSON.stringify({ full_name: fullName, privacy: true, updates }).replace(/'/g, "''")}')`);
+  return id;
+}
+
 /** Expects a statement to fail with a message containing `fragment`. */
 export function failure(fn: () => unknown): string {
   try { fn(); } catch (e) { return (e as Error).message; }

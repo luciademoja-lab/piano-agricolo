@@ -75,14 +75,16 @@ describe('the mushroom catalogue (same rules as backend/supabase/tests/funghi.te
   it('shows the public catalogue without signing in, without costs', async () => {
     await repo.signOut();
     const pub = await repo.loadPublicCatalog();
-    expect(pub.map((v) => v.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae']);
+    expect(pub.filter((v) => v.legal === 'ammesso').map((v) => v.id)).toEqual(['pleurotus-ostreatus', 'cardoncello', 'pioppino', 'shiitake', 'pleurotus-cornucopiae', 'maitake', 'nameko']);
+    expect(pub.slice(7).map((v) => v.id)).toEqual(['pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium', 'enoki', 'black-pearl']);
+    expect(pub.slice(7).every((v) => v.list.retail === null && v.list.wholesale === null)).toBe(true);
     expect(pub[0]).not.toHaveProperty('supply');
     await expect(repo.loadMushrooms()).rejects.toMatchObject({ code: 'not_signed_in' });
   });
   it('lets the read-only login read costs but not change them', async () => {
     await repo.signOut();
     await repo.signIn('socio', DEMO_PASSWORD);
-    expect((await repo.loadMushrooms()).varieties).toHaveLength(8);
+    expect((await repo.loadMushrooms()).varieties).toHaveLength(12);
     await expect(repo.publishPrices('pioppino', 20, 30)).rejects.toMatchObject({ code: 'forbidden' });
     await expect(repo.setParam('loss_pct', 5, 'misura mia', null, null)).rejects.toMatchObject({ code: 'forbidden' });
   });
@@ -92,10 +94,13 @@ describe('the mushroom catalogue (same rules as backend/supabase/tests/funghi.te
     expect(pub.find((v) => v.id === 'pioppino')!.list).toEqual({ wholesale: 21.2, retail: 30.3, updatedAt: NOW });
     await expect(repo.publishPrices('pioppino', 0, 30)).rejects.toMatchObject({ code: 'invalid' });
   });
-  it('refuses a species off the official list in the public catalogue, and a parameter without source', async () => {
+  it('lets the admin hide a variety from the site, and refuses a parameter without source', async () => {
     const { varieties } = await repo.loadMushrooms();
     const h = varieties.find((r) => r.variety.id === 'hericium')!;
-    await expect(repo.saveVariety({ ...h.variety, public: true }, h.position)).rejects.toThrow(/catalogo pubblico/);
+    await repo.saveVariety({ ...h.variety, public: false }, h.position);
+    await repo.signOut();
+    expect((await repo.loadPublicCatalog()).map((v) => v.id)).not.toContain('hericium');
+    await repo.signIn('lucia', DEMO_PASSWORD);
     await expect(repo.setParam('loss_pct', 5, ' ', null, null)).rejects.toThrow(/fonte/);
     await repo.setParam('temp_01', 9.5, 'misura in cantina', null, '2026-12-01');
     expect((await repo.loadMushrooms()).params.find((p) => p.key === 'temp_01')).toMatchObject({ value: 9.5, source: 'misura in cantina', date: '2026-12-01' });
@@ -110,8 +115,8 @@ describe('the questionnaire', () => {
   it('lets anyone send a request, signed out, and only the admin read it', async () => {
     await repo.signOut();
     const options = await repo.loadInterestOptions();
-    expect(options.slice(0, 5).every((o) => o.sellable)).toBe(true);
-    expect(options.filter((o) => !o.sellable).map((o) => o.id)).toEqual(['pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium']);
+    expect(options.slice(0, 7).every((o) => o.sellable)).toBe(true);
+    expect(options.filter((o) => !o.sellable).map((o) => o.id)).toEqual(['pleurotus-djamor', 'pleurotus-citrinopileatus', 'hericium', 'enoki', 'black-pearl']);
     const id = await repo.submitInterest(request);
     await expect(repo.loadInterests()).rejects.toThrow('Entra di nuovo.');
     await repo.signIn('socio', DEMO_PASSWORD);

@@ -5,7 +5,8 @@ project_id = "piano-agricolo"
 [auth]
 site_url = "http://localhost:5173"
 additional_redirect_urls = ["http://localhost:4173"]
-# Nessuno si registra da solo: i login li crea l'admin dall'app.
+# Nessuno si registra da Auth direttamente: i login dello staff li crea l'admin dall'app (funzione
+# admin-users), i clienti si iscrivono dal sito (funzione signup).
 enable_signup = false
 
 [auth.email]
@@ -13,4 +14,7 @@ enable_signup = false
 enable_confirmations = false
 
 [functions.admin-users]
+verify_jwt = true
+
+[functions.signup]
 verify_jwt = true
