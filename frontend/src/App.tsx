@@ -21,7 +21,8 @@ import { ChiSono } from './ui/ChiSono';
 import { InterestForm } from './ui/InterestForm';
 import { InterestsPage } from './ui/InterestsPage';
 import { Signup } from './ui/Signup';
-import { ClientArea } from './ui/ClientArea';
+import { ClientArea, useSection } from './ui/ClientArea';
+import { Reports } from './ui/Community';
 import { LibriPage } from './ui/LibriPage';
 import type { ShopNav } from './ui/Shop';
 import { TABS, parseHash, publicPage, routeHash, type Route } from './lib/route';
@@ -63,6 +64,7 @@ export function App({ repo }: { repo: Repo }) {
 function Gate({ repo, nav }: { repo: Repo; nav: ShopNav }) {
   const [me, setMe] = useState<Profile | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const section = useSection();
   useEffect(() => {
     let alive = true;
     repo.loadPeople().then((p) => { if (alive) setMe(p.me); }, (e) => { if (alive) setError(loadErrorText(e)); });
@@ -70,7 +72,8 @@ function Gate({ repo, nav }: { repo: Repo; nav: ShopNav }) {
   }, [repo]);
   if (error) return <div className="wrap"><p className="err">{error}</p></div>;
   if (me === undefined) return <div className="wrap"><p className="muted">Caricamento…</p></div>;
-  if (me?.role === 'cliente') return <ClientArea repo={repo} me={me} nav={nav} />;
+  // the customers always; the admin when she opens the board or the photos (to take part and moderate)
+  if (me?.role === 'cliente' || (me?.role === 'admin' && me.active && section !== 'area')) return <ClientArea repo={repo} me={me} nav={nav} />;
   return <SignedIn repo={repo} />;
 }
 
@@ -161,6 +164,20 @@ function SignedIn({ repo: base }: { repo: Repo }) {
         {route.tab === 'richieste' && <InterestsPage repo={repo} isAdmin={isAdmin} refreshKey={tick} />}
         {route.tab === 'marchio' && <Suspense fallback={<p className="muted">Caricamento…</p>}><BrandPage repo={repo} /></Suspense>}
         {route.tab === 'libri' && <LibriPage repo={repo} isAdmin={isAdmin} refreshKey={tick} />}
+        {route.tab === 'community' && (
+          <div className="panel">
+            <h2>Community</h2>
+            <p className="muted">I clienti iscritti pubblicano discussioni e foto: vanno online subito. Qui arrivano le segnalazioni.</p>
+            {isAdmin ? (<>
+              <div className="actions start">
+                <a className="btn" href="#/bacheca">Apri la bacheca</a>
+                <a className="btn" href="#/foto">Apri le foto</a>
+              </div>
+              <h3>Segnalazioni aperte</h3>
+              <Reports repo={repo} refreshKey={tick} />
+            </>) : <p className="muted">La community e le segnalazioni le vede solo l'admin.</p>}
+          </div>
+        )}
         {route.tab === 'regolamenti' && <RulesPage repo={repo} me={me} profiles={people.profiles} refreshKey={tick} />}
         {route.tab === 'impostazioni' && <SettingsPage {...props} />}
       </main>

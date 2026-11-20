@@ -462,7 +462,7 @@ describe('customers and recipe books', () => {
     await page.getByRole('alert').getByText(/informativa sulla privacy/).waitFor();
     await page.getByLabel(/Ho letto l'informativa/).check();
     await page.getByRole('button', { name: 'Iscrivimi' }).click();
-    await page.getByRole('heading', { name: 'Ciao Mara, ecco i tuoi libri', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Ciao Mara', level: 1 }).waitFor();
     // nothing of the plan for a customer
     expect(await page.getByRole('navigation', { name: 'Sezioni' }).count()).toBe(0);
     // the welcome book can be read and downloaded; the book of a mushroom waits for a preorder
@@ -483,12 +483,98 @@ describe('customers and recipe books', () => {
     await signUp();
     await page.getByLabel(/Ho letto l'informativa/).check();
     await page.getByRole('button', { name: 'Iscrivimi' }).click();
-    await page.getByRole('heading', { name: 'Ciao Mara, ecco i tuoi libri', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Ciao Mara', level: 1 }).waitFor();
     await page.getByRole('button', { name: 'Esci', exact: true }).click();
     await signIn();
     await tab('Libri').click();
     await page.getByRole('heading', { name: 'Libri di ricette' }).waitFor();
     expect(await page.locator('.book.locked').count()).toBe(0);
     await page.locator('table', { hasText: 'Mara Verdi' }).getByText('mara@example.it').waitFor();
+  });
+});
+
+describe('the community of the customers', () => {
+  // a small PNG, enough for the browser to resize and upload
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAO0lEQVR4Xu3QUQ0AMAyE0K7iKmdypnepCe6HZ4CE8+5UQieiyzDG1RhXY1yNcTXG1RhXY1yNcTUmtvoD/bcBhn4Q1YgAAAAASUVORK5CYII=', 'base64');
+  async function joinAs(name: string, email: string) {
+    await page.goto(base + '#/registrati');
+    await page.getByLabel('Nome e cognome').fill(name);
+    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Scegli una password').fill('funghi2026buoni');
+    await page.getByLabel(/Ho letto l'informativa/).check();
+    await page.getByRole('button', { name: 'Iscrivimi' }).click();
+    await page.getByRole('heading', { name: `Ciao ${name.split(' ')[0]}`, level: 1 }).waitFor();
+  }
+  const area = (name: string) => page.getByRole('navigation', { name: 'La tua area' }).getByRole('link', { name, exact: true });
+
+  it('shows the customer their preorders, then a board and a photo feed where everyone sees everyone', async () => {
+    await joinAs('Mara Verdi', 'mara@example.it');
+    await page.getByText(/Non hai ancora preordinato niente/).waitFor();
+
+    // the board: a discussion with a title, then a reply and a like
+    await area('Bacheca').click();
+    await page.getByRole('heading', { name: 'La bacheca', level: 1 }).waitFor();
+    await page.getByText('Ancora nessuna discussione. Apri tu la prima.').waitFor();
+    await page.getByRole('button', { name: 'Apri una discussione' }).click();
+    await page.getByRole('button', { name: 'Pubblica' }).click();
+    await page.getByRole('alert').getByText('Scrivi un titolo.').waitFor();
+    await page.getByLabel('Titolo').fill('Pioppini al forno?');
+    await page.getByLabel('Messaggio').fill('Quanto tempo li cuocete?');
+    await page.getByRole('button', { name: 'Pubblica' }).click();
+    const topic = page.getByRole('article', { name: 'Pioppini al forno?' });
+    await topic.getByText('Mara V.').waitFor();
+    await topic.getByRole('button', { name: '0 risposte' }).click();
+    await topic.getByLabel('La tua risposta').fill('Venti minuti bastano.');
+    await topic.getByRole('button', { name: 'Invia' }).click();
+    await topic.getByRole('button', { name: '1 risposta' }).waitFor();
+    await topic.getByRole('button', { name: /mi piace/ }).click();
+    await topic.getByRole('button', { name: /1\s*mi piace/ }).waitFor();
+
+    // the photos: one with its tag
+    await area('Foto').click();
+    await page.getByRole('heading', { name: 'Le vostre foto', level: 1 }).waitFor();
+    await page.getByRole('button', { name: 'Pubblica una foto' }).click();
+    await page.getByLabel('I miei progressi').check();
+    await page.getByLabel('La foto').setInputFiles({ name: 'substrato.png', mimeType: 'image/png', buffer: PNG });
+    await page.getByAltText('Anteprima della foto').waitFor();
+    await page.getByLabel('Racconta (facoltativo)').fill('Settimana due');
+    await page.getByRole('button', { name: 'Pubblica' }).click();
+    const pic = page.getByRole('article', { name: 'Foto di Mara V.' });
+    await pic.getByText('I miei progressi').waitFor();
+    await pic.getByRole('img', { name: 'Settimana due' }).waitFor();
+
+    // another customer sees both without asking anyone, and reports the discussion
+    await page.goto(base + '#/area');
+    await page.getByRole('button', { name: 'Esci', exact: true }).click();
+    await joinAs('Bruno Neri', 'bruno@example.it');
+    await area('Bacheca').click();
+    const seen = page.getByRole('article', { name: 'Pioppini al forno?' });
+    await seen.getByText('Mara V.').waitFor();
+    expect(await seen.getByRole('button', { name: 'Cancella' }).count()).toBe(0);
+    await seen.getByRole('button', { name: 'Segnala' }).click();
+    await seen.getByLabel(/Cosa non va/).fill('Prova di segnalazione');
+    await seen.getByRole('button', { name: 'Invia la segnalazione' }).click();
+    await seen.getByText('Grazie, la segnalazione è arrivata.').waitFor();
+
+    // the admin finds the report and hides the discussion
+    await page.goto(base + '#/area');
+    await page.getByRole('button', { name: 'Esci', exact: true }).click();
+    await signIn();
+    await tab('Community').click();
+    await page.getByText('Prova di segnalazione').waitFor();
+    await page.getByRole('button', { name: 'Nascondi' }).click();
+    await page.getByText('Nessuna segnalazione aperta.').waitFor();
+    await page.getByRole('link', { name: 'Apri la bacheca' }).click();
+    await page.getByRole('heading', { name: 'La bacheca', level: 1 }).waitFor();
+    const hidden = page.getByRole('article', { name: 'Pioppini al forno?' });
+    await hidden.getByText(/Nascosto: lo vedi solo tu/).waitFor();
+    await hidden.getByRole('button', { name: 'Mostra di nuovo' }).waitFor();
+    await page.getByRole('link', { name: '← Torna al piano' }).click();
+    await page.getByRole('heading', { name: 'Piano agricolo' }).waitFor();
+  });
+  it('keeps the community away from visitors who have not signed up', async () => {
+    await page.goto(base + '#/bacheca');
+    await page.getByRole('heading', { name: "Funghi rari, coltivati per l'alta cucina.", level: 1 }).waitFor();
+    expect(await page.getByRole('heading', { name: 'La bacheca' }).count()).toBe(0);
   });
 });

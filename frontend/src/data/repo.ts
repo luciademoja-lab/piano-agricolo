@@ -8,6 +8,7 @@ import type { Param, PublicVariety, Variety, VarietyRow } from '../lib/pricing';
 import type { Interest, InterestInput, InterestOption, InterestStatus } from '../lib/interest';
 import type { Todo, TodoInput, TodoStatus } from '../lib/todo';
 import type { Account, BookInfo, Customer, Recipe } from '../lib/books';
+import type { Comment, Order, Post, PostInput, PostKind, Report, Target } from '../lib/community';
 import type { SignupInput } from '../../../backend/supabase/functions/_shared/signup.ts';
 
 /** who works on the plan */
@@ -98,6 +99,31 @@ export interface Repo {
   deleteCustomer(id: string): Promise<void>;
   /** customer: deletes their own account, and signs out */
   deleteMyAccount(): Promise<void>;
+
+  /** Signed in: the preorders sent from the questionnaire with the email of the sign-up, newest first */
+  loadMyOrders(): Promise<Order[]>;
+
+  /** Community (customers and the admin): the posts of the board or of the photos, newest first, 20 at a time */
+  loadPosts(kind: PostKind, before?: number | null): Promise<Post[]>;
+  /** one post, or null if it is gone (or hidden from who asks) */
+  loadPost(id: string): Promise<Post | null>;
+  loadComments(postId: string): Promise<Comment[]>;
+  /** publishes a post; a photo post uploads its photo first (already resized); returns the id */
+  publishPost(i: PostInput, photo: Blob | null): Promise<string>;
+  addComment(postId: string, body: string): Promise<string>;
+  setLike(postId: string, on: boolean): Promise<void>;
+  /** the author or the admin; a post's photo goes too */
+  removeContent(t: Target): Promise<void>;
+  /** anyone in the community: tells the admin something is wrong */
+  reportContent(t: Target, reason: string): Promise<void>;
+  /** admin: hides or shows again; hiding closes its reports */
+  hideContent(t: Target, hidden: boolean): Promise<void>;
+  /** admin: the open reports, oldest first */
+  loadReports(): Promise<Report[]>;
+  /** admin: closes a report and leaves the post as it is */
+  closeReport(id: string): Promise<void>;
+  /** short-lived links to the community photos, by path */
+  communityPhotoUrls(paths: string[]): Promise<Record<string, string>>;
 
   /** Regolamenti: the staff reads them, viewers included */
   loadRules(): Promise<Rules>;

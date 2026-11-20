@@ -15,6 +15,7 @@ import { RepoError, type NewLogin, type Profile, type Repo, type StaffRole } fro
 import { GENERAL, type BookInfo, type Customer, type Recipe } from '../lib/books';
 import { MAX_SIGNUPS_PER_HOUR, normalizeEmail, validateSignup } from '../../../backend/supabase/functions/_shared/signup.ts';
 import { DEMO_RECIPES, type SeedRecipe } from './demoRecipes';
+import { MAX_COMMENT, PAGE, displayName, postProblem, type Comment, type Order, type Post, type PostInput, type Report, type Target } from '../lib/community';
 import { createMemoryRules } from './memoryRules';
 
 export type SeedUser = { username: string; fullName: string; role: StaffRole; password: string };
@@ -61,6 +62,14 @@ export function createMemoryRepo(seed: Seed): Repo {
   ];
   const DAY = 86_400_000;
   const recipes: SeedRecipe[] = structuredClone(seed.recipes || DEMO_RECIPES);
+  // the community, like the community_* tables
+  type MemPost = Omit<Post, 'authorName' | 'authorStaff' | 'mine' | 'likes' | 'liked' | 'comments' | 'varietyName' | 'lastActivity'> & { author: string };
+  type MemComment = { id: string; createdAt: number; postId: string; author: string; body: string; hidden: boolean };
+  let posts: MemPost[] = [];
+  let comments: MemComment[] = [];
+  let likes: Array<{ postId: string; userId: string }> = [];
+  let reports: Array<{ id: string; createdAt: number; postId: string | null; commentId: string | null; reporter: string; reason: string; closed: boolean }> = [];
+  const photos = new Map<string, string>();
   /** customers: their email (what they sign in with) and consents, by profile id */
   const customers = new Map<string, { email: string; createdAt: number; privacyAt: number | null; updatesAt: number | null }>();
 
@@ -83,6 +92,28 @@ export function createMemoryRepo(seed: Seed): Repo {
   const posOf = (varietyId: string) => varieties.find((r) => r.variety.id === varietyId)?.position ?? 999;
   const toRecipe = (r: SeedRecipe): Recipe => ({ id: r.id, varietyId: r.varietyId, mushroom: nameOf(r.varietyId), position: r.position, tier: r.tier, title: r.title, intro: r.intro, minutes: r.minutes, serves: r.serves, ingredients: [...r.ingredients], steps: [...r.steps], tip: r.tip });
   const changed = () => listeners.forEach((f) => f());
+  /** like _community_me(): customers and the admin */
+  const member = (): Profile => { const p = current(); if (p.role !== 'cliente' && p.role !== 'admin') fail('forbidden', 'La community è per chi si è iscritto al sito.'); return p; };
+  const nameFor = (id: string) => { const p = profiles.get(id); return p ? displayName(p.fullName, p.role === 'admin') : ''; };
+  const seesPost = (p: Profile, x: MemPost) => !x.hidden || p.role === 'admin' || x.author === p.id;
+  const toPost = (p: Profile, x: MemPost): Post => {
+    const mine = comments.filter((k) => k.postId === x.id);
+    return {
+      ...x, authorName: nameFor(x.author), authorStaff: profiles.get(x.author)?.role === 'admin', mine: x.author === p.id,
+      varietyName: x.varietyId ? nameOf(x.varietyId) : null,
+      likes: likes.filter((l) => l.postId === x.id).length, liked: likes.some((l) => l.postId === x.id && l.userId === p.id),
+      comments: mine.filter((k) => !k.hidden || p.role === 'admin' || k.author === p.id).length,
+      lastActivity: Math.max(x.createdAt, ...mine.filter((k) => !k.hidden).map((k) => k.createdAt)),
+    };
+  };
+  const forget = (id: string) => {
+    const gone = new Set(posts.filter((x) => x.author === id).map((x) => x.id));
+    posts = posts.filter((x) => x.author !== id);
+    comments = comments.filter((k) => k.author !== id && !gone.has(k.postId));
+    likes = likes.filter((l) => l.userId !== id && !gone.has(l.postId));
+    reports = reports.filter((r) => r.reporter !== id && !(r.postId && gone.has(r.postId)) && !(r.commentId && !comments.some((k) => k.id === r.commentId)));
+  };
+  const targetOf = (t: Target) => ('post' in t ? { postId: t.post, commentId: null } : { postId: null, commentId: t.comment });
   const current = (): Profile => {
     if (!me) return fail('not_signed_in', 'Entra di nuovo.');
     const p = profiles.get(me);
@@ -156,15 +187,135 @@ export function createMemoryRepo(seed: Seed): Repo {
     async deleteCustomer(id) {
       admin();
       if (!customers.has(id)) fail('not_found', 'Questo iscritto non esiste più.');
-      customers.delete(id); profiles.delete(id); passwords.delete(id);
+      customers.delete(id); profiles.delete(id); passwords.delete(id); forget(id);
       changed();
     },
     async deleteMyAccount() {
       const p = current();
       if (p.role !== 'cliente') fail('forbidden', "I login dello staff li gestisce l'admin.");
-      customers.delete(p.id); profiles.delete(p.id); passwords.delete(p.id);
+      customers.delete(p.id); profiles.delete(p.id); passwords.delete(p.id); forget(p.id);
       me = null;
       authListeners.forEach((f) => f());
+    },
+    async loadMyOrders() {
+      const p = current();
+      const email = customers.get(p.id)?.email;
+      return interests.filter((r) => email && r.email.toLowerCase() === email).sort((a, b) => b.createdAt - a.createdAt)
+        .map((r): Order => ({ id: r.id, createdAt: r.createdAt, kind: r.kind, frequency: r.frequency, status: r.status, note: r.note, items: r.items.map((it) => ({ varietyId: it.varietyId, label: it.label, kg: it.kg })) }));
+    },
+    async loadPosts(kind, before) {
+      const p = member();
+      return posts.filter((x) => x.kind === kind && seesPost(p, x) && (before == null || x.createdAt < before))
+        .sort((a, b) => b.createdAt - a.createdAt).slice(0, PAGE).map((x) => toPost(p, x));
+    },
+    async loadPost(id) {
+      const p = member();
+      const x = posts.find((y) => y.id === id);
+      return x && seesPost(p, x) ? toPost(p, x) : null;
+    },
+    async loadComments(postId) {
+      const p = member();
+      const x = posts.find((y) => y.id === postId);
+      if (!x || !seesPost(p, x)) fail('not_found', "Questo post non c'è più.");
+      return comments.filter((k) => k.postId === postId && (!k.hidden || p.role === 'admin' || k.author === p.id))
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((k): Comment => ({ id: k.id, createdAt: k.createdAt, authorName: nameFor(k.author), authorStaff: profiles.get(k.author)?.role === 'admin', mine: k.author === p.id, body: k.body, hidden: k.hidden }));
+    },
+    async publishPost(i: PostInput, photo) {
+      const p = member();
+      const problem = postProblem(i, !!photo);
+      if (problem) fail('invalid', problem);
+      if (posts.filter((x) => x.author === p.id && x.createdAt > now() - DAY).length >= 20) fail('invalid', 'Hai già pubblicato 20 post oggi, riprova domani.');
+      let path: string | null = null;
+      if (i.kind === 'foto' && photo) {
+        path = `${p.id}/${crypto.randomUUID()}.jpg`;
+        photos.set(path, typeof URL.createObjectURL === 'function' ? URL.createObjectURL(photo) : `https://demo.invalid/${path}`);
+      }
+      const variety = i.variety && varieties.some((r) => r.variety.id === i.variety && r.variety.public) ? i.variety : null;
+      const id = newId('p');
+      posts.push({
+        id, createdAt: now(), author: p.id, kind: i.kind, topic: i.kind === 'bacheca' ? i.topic : null, tag: i.kind === 'foto' ? i.tag : null,
+        title: i.kind === 'bacheca' ? i.title.trim() : null, body: i.body.trim(), photo: path, varietyId: variety, hidden: false,
+      });
+      changed();
+      return id;
+    },
+    async addComment(postId, body) {
+      const p = member();
+      const x = posts.find((y) => y.id === postId);
+      if (!x || !seesPost(p, x)) fail('not_found', "Questo post non c'è più.");
+      if (body.trim().length < 1 || body.trim().length > MAX_COMMENT) fail('invalid', `Il commento va da 1 a ${MAX_COMMENT} caratteri.`);
+      const id = newId('k');
+      comments.push({ id, createdAt: now(), postId, author: p.id, body: body.trim(), hidden: false });
+      changed();
+      return id;
+    },
+    async setLike(postId, on) {
+      const p = member();
+      if (!posts.some((x) => x.id === postId && !x.hidden)) fail('not_found', "Questo post non c'è più.");
+      likes = likes.filter((l) => !(l.postId === postId && l.userId === p.id));
+      if (on) likes.push({ postId, userId: p.id });
+      changed();
+    },
+    async removeContent(t) {
+      const p = member();
+      if ('post' in t) {
+        const x = posts.find((y) => y.id === t.post);
+        if (!x || (x.author !== p.id && p.role !== 'admin')) fail('forbidden', 'Puoi cancellare solo quello che hai scritto tu.');
+        posts = posts.filter((y) => y.id !== t.post);
+        comments = comments.filter((k) => k.postId !== t.post);
+        likes = likes.filter((l) => l.postId !== t.post);
+        reports = reports.filter((r) => r.postId !== t.post);
+        if (x!.photo) photos.delete(x!.photo);
+      } else {
+        const k = comments.find((y) => y.id === t.comment);
+        if (!k || (k.author !== p.id && p.role !== 'admin')) fail('forbidden', 'Puoi cancellare solo quello che hai scritto tu.');
+        comments = comments.filter((y) => y.id !== t.comment);
+        reports = reports.filter((r) => r.commentId !== t.comment);
+      }
+      changed();
+    },
+    async reportContent(t, reason) {
+      const p = member();
+      if (reason.trim().length < 1 || reason.trim().length > 500) fail('invalid', 'Scrivi in poche parole cosa non va (fino a 500 caratteri).');
+      const { postId, commentId } = targetOf(t);
+      if ((postId && !posts.some((x) => x.id === postId)) || (commentId && !comments.some((k) => k.id === commentId))) fail('not_found', "Non c'è più.");
+      if (!reports.some((r) => !r.closed && r.reporter === p.id && r.postId === postId && r.commentId === commentId)) {
+        reports.push({ id: newId('r'), createdAt: now(), postId, commentId, reporter: p.id, reason: reason.trim(), closed: false });
+      }
+      changed();
+    },
+    async hideContent(t, hidden) {
+      admin();
+      const { postId, commentId } = targetOf(t);
+      const item = postId ? posts.find((x) => x.id === postId) : comments.find((k) => k.id === commentId);
+      if (!item) fail('not_found', "Non c'è più.");
+      item!.hidden = hidden;
+      if (hidden) reports.forEach((r) => { if (!r.closed && r.postId === postId && r.commentId === commentId) r.closed = true; });
+      changed();
+    },
+    async loadReports() {
+      admin();
+      return reports.filter((r) => !r.closed).sort((a, b) => a.createdAt - b.createdAt).map((r): Report => {
+        const k = r.commentId ? comments.find((y) => y.id === r.commentId) : undefined;
+        const x = posts.find((y) => y.id === (r.postId ?? k?.postId))!;
+        return {
+          id: r.id, createdAt: r.createdAt, reason: r.reason, reporterName: nameFor(r.reporter), postId: x.id, commentId: r.commentId,
+          kind: k ? 'commento' : x.kind, excerpt: (k ? k.body : `${x.title ? `${x.title} — ` : ''}${x.body}`).slice(0, 280),
+          authorName: nameFor(k ? k.author : x.author), hidden: k ? k.hidden : x.hidden,
+        };
+      });
+    },
+    async closeReport(id) {
+      admin();
+      const r = reports.find((y) => y.id === id && !y.closed);
+      if (!r) fail('not_found', 'Segnalazione già chiusa.');
+      r!.closed = true;
+      changed();
+    },
+    async communityPhotoUrls(paths) {
+      member();
+      return Object.fromEntries(paths.filter((x) => photos.has(x)).map((x) => [x, photos.get(x)!]));
     },
     onAuthChange(cb) { authListeners.add(cb); return () => authListeners.delete(cb); },
     subscribe(cb) { listeners.add(cb); return () => listeners.delete(cb); },

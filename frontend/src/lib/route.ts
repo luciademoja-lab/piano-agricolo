@@ -10,6 +10,7 @@ export const TABS = [
   { id: 'richieste', label: 'Richieste' },
   { id: 'marchio', label: 'Marchio' },
   { id: 'libri', label: 'Libri' },
+  { id: 'community', label: 'Community' },
   { id: 'regolamenti', label: 'Regolamenti' },
   { id: 'impostazioni', label: 'Impostazioni' },
 ] as const;

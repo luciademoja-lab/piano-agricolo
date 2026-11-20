@@ -12,6 +12,7 @@ import { validateSignup } from '../../../backend/supabase/functions/_shared/sign
 import type { Param, PublicVariety, Variety, VarietyRow } from '../lib/pricing';
 import type { Interest, InterestOption } from '../lib/interest';
 import type { Todo, TodoInput } from '../lib/todo';
+import { PAGE, postProblem, type Comment, type Order, type Post, type Report, type Target } from '../lib/community';
 
 type ProfileRow = { id: string; username: string; full_name: string; role: Profile['role']; active: boolean };
 type CatalogRow = { id: string; position: number; data: Crop };
@@ -37,6 +38,18 @@ type ParamDbRow = { key: string; position: number; grp: string; label: string; u
 
 export const REALTIME_TABLES = ['profiles', 'crop_catalog', 'farm_settings', 'plantings', 'farm_tasks', 'expenses', 'rules_sections', 'rules_entries', 'rules_log', 'varieties', 'price_params', 'interests', 'interest_items', 'todos'];
 const RULES_BUCKET = 'rules-files';
+const COMMUNITY_BUCKET = 'community';
+type PostDbRow = {
+  id: string; created_at: string; author_name: string; author_staff: boolean; mine: boolean; kind: Post['kind']; topic: Post['topic']; tag: Post['tag'];
+  title: string | null; body: string; photo: string | null; variety_id: string | null; variety_name: string | null;
+  likes: number; liked: boolean; comments: number; hidden: boolean; last_activity: string;
+};
+const toPost = (r: PostDbRow): Post => ({
+  id: r.id, createdAt: Date.parse(r.created_at), authorName: r.author_name, authorStaff: r.author_staff, mine: r.mine, kind: r.kind,
+  topic: r.topic, tag: r.tag, title: r.title, body: r.body, photo: r.photo, varietyId: r.variety_id, varietyName: r.variety_name,
+  likes: Number(r.likes), liked: r.liked, comments: Number(r.comments), hidden: r.hidden, lastActivity: Date.parse(r.last_activity),
+});
+const targetArgs = (t: Target) => ('post' in t ? { p_post: t.post, p_comment: null } : { p_post: null, p_comment: t.comment });
 const num = (v: number | string) => Number(v);
 const time = (v: string | null) => (v ? Date.parse(v) : null);
 const numOrNull = (v: number | string | null) => (v === null ? null : Number(v));
@@ -108,8 +121,73 @@ export function createSupabaseRepo(url: string, anonKey: string): Repo {
     },
     async deleteCustomer(id) { check(await sb.rpc('customer_delete', { p_id: id })); },
     async deleteMyAccount() {
+      // the photos first: the database cannot delete files from the storage
+      const { data: s } = await sb.auth.getSession();
+      const uid = s.session?.user.id;
+      if (uid) {
+        const { data: files } = await sb.storage.from(COMMUNITY_BUCKET).list(uid, { limit: 1000 });
+        if (files?.length) await sb.storage.from(COMMUNITY_BUCKET).remove(files.map((f) => `${uid}/${f.name}`));
+      }
       check(await sb.rpc('account_delete'));
       await sb.auth.signOut({ scope: 'local' });
+    },
+    async loadMyOrders() {
+      const rows = check(await sb.rpc('my_orders')) as Array<{ id: string; created_at: string; kind: Order['kind']; frequency: Order['frequency']; status: Order['status']; note: string | null; items: Array<{ variety: string | null; label: string; kg: number | string }> }>;
+      return rows.map((r): Order => ({ id: r.id, createdAt: Date.parse(r.created_at), kind: r.kind, frequency: r.frequency, status: r.status, note: r.note, items: (r.items || []).map((it) => ({ varietyId: it.variety, label: it.label, kg: Number(it.kg) })) }));
+    },
+    async loadPosts(kind, before) {
+      const rows = check(await sb.rpc('community_posts', { p_kind: kind, p_id: null, p_before: before ? new Date(before).toISOString() : null, p_limit: PAGE })) as PostDbRow[];
+      return rows.map(toPost);
+    },
+    async loadPost(id) {
+      const rows = check(await sb.rpc('community_posts', { p_kind: null, p_id: id, p_before: null, p_limit: 1 })) as PostDbRow[];
+      return rows.length ? toPost(rows[0]) : null;
+    },
+    async loadComments(postId) {
+      const rows = check(await sb.rpc('community_comments', { p_post: postId })) as Array<{ id: string; created_at: string; author_name: string; author_staff: boolean; mine: boolean; body: string; hidden: boolean }>;
+      return rows.map((r): Comment => ({ id: r.id, createdAt: Date.parse(r.created_at), authorName: r.author_name, authorStaff: r.author_staff, mine: r.mine, body: r.body, hidden: r.hidden }));
+    },
+    async publishPost(i, photo) {
+      const problem = postProblem(i, !!photo);
+      if (problem) throw new RepoError('invalid', problem);
+      let path: string | null = null;
+      if (i.kind === 'foto' && photo) {
+        const { data: s } = await sb.auth.getSession();
+        const uid = s.session?.user.id;
+        if (!uid) throw new RepoError('not_signed_in', 'Entra di nuovo.');
+        path = `${uid}/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from(COMMUNITY_BUCKET).upload(path, photo, { contentType: 'image/jpeg', upsert: false });
+        if (error) {
+          if (/size|too large|413/i.test(error.message)) throw new RepoError('invalid', 'La foto è troppo grande (5 MB al massimo).');
+          if (/row-level security|unauthorized|403/i.test(error.message)) throw new RepoError('forbidden', 'La community è per chi si è iscritto al sito.');
+          throw new RepoError('network', `Impossibile caricare la foto (${error.message}).`);
+        }
+      }
+      const body = i.kind === 'bacheca'
+        ? { kind: 'bacheca', topic: i.topic, title: i.title, body: i.body, variety: i.variety }
+        : { kind: 'foto', tag: i.tag, body: i.body, variety: i.variety, photo: path };
+      const res = await sb.rpc('community_publish', { p: body });
+      if (res.error && path) await sb.storage.from(COMMUNITY_BUCKET).remove([path]);
+      return check(res) as string;
+    },
+    async addComment(postId, body) { return check(await sb.rpc('community_comment', { p_post: postId, p_body: body })) as string; },
+    async setLike(postId, on) { check(await sb.rpc('community_like', { p_post: postId, p_on: on })); },
+    async removeContent(t) {
+      const photo = check(await sb.rpc('community_remove', targetArgs(t))) as string | null;
+      if (photo) await sb.storage.from(COMMUNITY_BUCKET).remove([photo]);
+    },
+    async reportContent(t, reason) { check(await sb.rpc('community_report', { ...targetArgs(t), p_reason: reason })); },
+    async hideContent(t, hidden) { check(await sb.rpc('community_hide', { ...targetArgs(t), p_hidden: hidden })); },
+    async loadReports() {
+      const rows = check(await sb.rpc('community_reports_open')) as Array<{ id: string; created_at: string; reason: string; reporter_name: string; post_id: string; comment_id: string | null; kind: Report['kind']; excerpt: string; author_name: string; hidden: boolean }>;
+      return rows.map((r): Report => ({ id: r.id, createdAt: Date.parse(r.created_at), reason: r.reason, reporterName: r.reporter_name, postId: r.post_id, commentId: r.comment_id, kind: r.kind, excerpt: r.excerpt, authorName: r.author_name, hidden: r.hidden }));
+    },
+    async closeReport(id) { check(await sb.rpc('community_report_close', { p_id: id })); },
+    async communityPhotoUrls(paths) {
+      if (!paths.length) return {};
+      const { data, error } = await sb.storage.from(COMMUNITY_BUCKET).createSignedUrls(paths, 3600);
+      if (error) throw new RepoError('network', `Impossibile aprire le foto (${error.message}).`);
+      return Object.fromEntries((data || []).filter((d) => d.signedUrl && !d.error && d.path).map((d) => [d.path as string, d.signedUrl as string]));
     },
     onAuthChange(cb) {
       const { data } = sb.auth.onAuthStateChange(() => cb());
