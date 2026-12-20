@@ -17,6 +17,7 @@ import { RulesPage } from './ui/RulesPage';
 import { TeamModal } from './ui/TeamModal';
 import { FunghiPage } from './ui/FunghiPage';
 import { PublicCatalog } from './ui/PublicCatalog';
+import { DiarioLionsMane } from './ui/DiarioLionsMane';
 import { ChiSono } from './ui/ChiSono';
 import { InterestForm } from './ui/InterestForm';
 import { InterestsPage } from './ui/InterestsPage';
@@ -51,6 +52,7 @@ export function App({ repo }: { repo: Repo }) {
 
   if (uid === undefined) return <div className="wrap"><p className="muted">Caricamento…</p></div>;
   if (page === 'chi-sono') return <ChiSono nav={{ page, signedIn: !!uid, open }} />;
+  if (page === 'diario') return <DiarioLionsMane nav={{ page, signedIn: !!uid, open }} />;
   if (page === 'interesse') return <InterestForm key={visit} repo={repo} nav={{ page, signedIn: !!uid, open }} />;
   if (page === 'catalogo' || (!uid && page !== 'accedi' && page !== 'registrati')) {
     return <PublicCatalog repo={repo} nav={{ page: 'catalogo', signedIn: !!uid, open }} />;

@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import { BRAND } from '../lib/brand';
 import { markSvg } from '../lib/mark';
 
-export type ShopNav = { page: 'catalogo' | 'chi-sono' | 'interesse' | 'registrati' | 'area'; signedIn: boolean; open: (hash: string) => void };
+export type ShopNav = { page: 'catalogo' | 'chi-sono' | 'diario' | 'interesse' | 'registrati' | 'area'; signedIn: boolean; open: (hash: string) => void };
 
 export function ShopShell({ nav, children }: { nav: ShopNav; children: ReactNode }) {
   // le pagine pubbliche hanno il loro sfondo caldo, da bordo a bordo
@@ -24,6 +24,7 @@ export function ShopShell({ nav, children }: { nav: ShopNav; children: ReactNode
         </a>
         <nav className="shop-nav" aria-label="Pagine">
           {link('#/catalogo', 'Funghi', nav.page === 'catalogo')}
+          {link('#/diario', 'Diario', nav.page === 'diario')}
           {link('#/chi-sono', 'Chi sono', nav.page === 'chi-sono')}
           {link('#/interesse', 'Preordina', nav.page === 'interesse')}
           {!nav.signedIn && link('#/registrati', 'Iscriviti', nav.page === 'registrati')}

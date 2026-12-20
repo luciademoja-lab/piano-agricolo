@@ -66,11 +66,16 @@ describe('the public catalogue', () => {
     await page.getByRole('heading', { name: "Funghi rari, coltivati per l'alta cucina.", level: 1 }).waitFor();
     await page.getByText('Listino provvisorio').waitFor();
     await page.getByText('preordini e manifestazioni di interesse').waitFor();
-    const names = await page.locator('.shop-section:not(#in-arrivo) .shop-card h3').allInnerTexts();
+    const names = await page.locator('.shop-section:not(#in-arrivo):not(#in-coltivazione) .shop-card h3').allInnerTexts();
     expect(names).toEqual(["Pleurotus (orecchione, gelone)", "Cardoncello", "Pioppino", "Shiitake", "Gialletto", "Maitake", "Nameko"]);
     // the species the law does not list yet are shown apart, as coming soon, without a price
     const soon = page.locator('#in-arrivo .shop-card');
-    expect(await soon.locator('h3').allInnerTexts()).toEqual(["Pleurotus rosa", "Pleurotus giallo", "Criniera di leone", "Enoki dorato", "Black Pearl"]);
+    expect(await soon.locator('h3').allInnerTexts()).toEqual(["Pleurotus rosa", "Pleurotus giallo", "Enoki dorato", "Black Pearl"]);
+    // il Lion's Mane è raccontato a parte, perché è in coltivazione adesso: nessun prezzo, nessun preordine
+    const growing = page.locator('#in-coltivazione');
+    expect(await growing.locator('h3').allInnerTexts()).toEqual(["Lion's Mane"]);
+    expect(await growing.getByText(/€/).count()).toBe(0);
+    await growing.getByRole('button', { name: /diario/i }).waitFor();
     expect(await soon.getByText(/€/).count()).toBe(0);
     expect(await page.getByText(/acquista/i).count()).toBe(0);
     await page.locator('.shop-card', { hasText: 'Cardoncello' }).first().getByText("17–25 giorni dall'ordine").waitFor();

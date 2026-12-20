@@ -19,11 +19,11 @@ export type TabId = (typeof TABS)[number]['id'];
 export type Route = { tab: TabId; planting?: string; filter?: string };
 
 /** The pages anyone sees without signing in. */
-export type PublicPage = 'catalogo' | 'chi-sono' | 'interesse' | 'accedi' | 'registrati';
+export type PublicPage = 'catalogo' | 'chi-sono' | 'diario' | 'interesse' | 'accedi' | 'registrati';
 /** #/catalogo, #/chi-sono and #/interesse (the questionnaire) are public for everyone; #/accedi is the login, #/registrati the sign-up of the customers. Signed out, any other address shows the catalogue. */
 export function publicPage(hash: string): PublicPage | null {
   const first = decodeURIComponent(hash.replace(/^#/, '')).replace(/^\//, '').split(/[/?]/)[0];
-  return first === 'catalogo' || first === 'chi-sono' || first === 'interesse' || first === 'accedi' || first === 'registrati' ? first : null;
+  return first === 'catalogo' || first === 'chi-sono' || first === 'diario' || first === 'interesse' || first === 'accedi' || first === 'registrati' ? first : null;
 }
 
 /** #/coltivazioni, #/coltura/<id>, #/calendario?coltura=<id>; a #rule-<id> link opens the Regolamenti. */

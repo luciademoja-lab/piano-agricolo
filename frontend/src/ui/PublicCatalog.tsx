@@ -116,18 +116,19 @@ export function PublicCatalog({ repo, nav }: { repo: Repo; nav: ShopNav }) {
         </section>
       )}
 
-      {items && (
+      {items && GROWING.some((g) => items.some((v) => v.id === g.id)) && (
         <section id="in-coltivazione" className="shop-section" aria-labelledby="coltivo-ora">
           <span className="shop-kicker">Diario di coltivazione</span>
           <h2 id="coltivo-ora" className="shop-h2">Cosa sta crescendo adesso</h2>
           <ul className="shop-grid" aria-label="Varietà in coltivazione">
-            {GROWING.map((g) => (
+            {GROWING.filter((g) => items.some((v) => v.id === g.id)).map((g) => (
               <li key={g.id} className="shop-card shop-growing">
                 <div className="shop-body">
                   <h3>{g.name}</h3>
                   <p className="shop-sci"><i>{g.sci}</i><span> · {g.other}</span></p>
                   <p className="shop-story">{g.text}</p>
                   <p className="shop-small">{g.note}</p>
+                  <button className="shop-link" type="button" onClick={() => nav.open('#/diario')}>Leggi il diario dei 23 giorni</button>
                 </div>
               </li>
             ))}
