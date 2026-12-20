@@ -14,6 +14,20 @@ import { ContactButton, ShopShell, type ShopNav } from './Shop';
 
 const VENETO = 'https://www.greatitalianfoodtrade.it/funghi-e-tartufi/funghi-coltivati-italia-micoproteine/';
 
+// Varietà che sto davvero coltivando adesso. Solo racconto: niente prezzo, disponibilità o preordine,
+// niente benefici. Escono dagli altri elenchi della pagina per non comparire due volte.
+const GROWING = [
+  {
+    id: 'hericium',
+    name: "Lion's Mane",
+    sci: 'Hericium erinaceus',
+    other: 'criniera di leone',
+    text: 'È una delle varietà che sto coltivando e documentando, dalla comparsa dei primi ciuffi alla raccolta.',
+    note: "Non è in vendita. Sulla vendita del fresco ho solo un riscontro a voce dell'ASL: aspetto una risposta scritta.",
+  },
+];
+const GROWING_IDS = new Set(GROWING.map((g) => g.id));
+
 export function PublicCatalog({ repo, nav }: { repo: Repo; nav: ShopNav }) {
   const [items, setItems] = useState<PublicVariety[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,8 +37,9 @@ export function PublicCatalog({ repo, nav }: { repo: Repo; nav: ShopNav }) {
     return () => { alive = false; };
   }, [repo]);
   const hero = (items?.find((v) => v.id === 'cardoncello' && v.photo) ?? items?.find((v) => v.photo))?.photo;
-  const ready = items?.filter((v) => v.legal === 'ammesso') ?? [];
-  const soon = items?.filter((v) => v.legal !== 'ammesso') ?? [];
+  const listed = items?.filter((v) => !GROWING_IDS.has(v.id)) ?? [];
+  const ready = listed.filter((v) => v.legal === 'ammesso');
+  const soon = listed.filter((v) => v.legal !== 'ammesso');
   const toFunghi = () => document.getElementById('funghi')?.scrollIntoView({ behavior: 'smooth' });
 
   return (
@@ -98,6 +113,25 @@ export function PublicCatalog({ repo, nav }: { repo: Repo; nav: ShopNav }) {
             {ready.map((v) => <Card key={v.id} v={v} open={nav.open} />)}
           </ul>
           <p className="shop-small">{VARIED_DIET} Le indicazioni nutrizionali seguono il Reg. (CE) 1924/2006 e il Reg. (UE) 432/2012 e sono calcolate sui valori per 100 g di fungo crudo.</p>
+        </section>
+      )}
+
+      {items && (
+        <section id="in-coltivazione" className="shop-section" aria-labelledby="coltivo-ora">
+          <span className="shop-kicker">Diario di coltivazione</span>
+          <h2 id="coltivo-ora" className="shop-h2">Cosa sta crescendo adesso</h2>
+          <ul className="shop-grid" aria-label="Varietà in coltivazione">
+            {GROWING.map((g) => (
+              <li key={g.id} className="shop-card shop-growing">
+                <div className="shop-body">
+                  <h3>{g.name}</h3>
+                  <p className="shop-sci"><i>{g.sci}</i><span> · {g.other}</span></p>
+                  <p className="shop-story">{g.text}</p>
+                  <p className="shop-small">{g.note}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
